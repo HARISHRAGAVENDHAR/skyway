@@ -1,139 +1,77 @@
 {% extends "base.html" %}
-
 {% block title %}Find Leads{% endblock %}
-
 {% block content %}
-<div class="max-w-2xl mx-auto">
-    
-    <!-- Search Form -->
-    <div class="kpi-card mb-6">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Find Leads by Search</h2>
-        
-        <form id="lead-search-form" class="space-y-4">
-            <div>
-                <label class="block text-sm font-medium mb-2">Search Query</label>
-                <input type="text" id="search-query" 
-                       class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
-                       placeholder="e.g. Chartered Accountant in Madurai"
-                       required>
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Max Results</label>
-                <select id="max-results" class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent">
-                    <option value="10">10</option>
-                    <option value="25" selected>25</option>
-                    <option value="50">50</option>
-                    <option value="100">100</option>
-                </select>
-            </div>
-            
-            <button type="submit" 
-                    class="w-full bg-accent text-bg py-3 rounded-xl font-medium hover:bg-accent/90 transition-colors">
-                Queue Search
-            </button>
-        </form>
-    </div>
-    
-    <!-- CSV Import Section -->
-    <div class="kpi-card">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Import Leads from CSV</h2>
-        
-        <form id="csv-import-form" class="space-y-3">
-            <div>
-                <label class="block text-sm font-medium mb-2">CSV File</label>
-                <input type="file" id="csv-file" accept=".csv" 
-                       class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent">
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Deduplicate By</label>
-                <select id="dedup-method" class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent">
-                    <option value="email">By Email Address</option>
-                    <option value="company_city" selected>By Company + City</option>
-                </select>
-            </div>
-            
-            <button type="submit" 
-                    class="w-full bg-accent text-bg py-3 rounded-xl font-medium hover:bg-accent/90 transition-colors">
-                Import & Dedup
-            </button>
-        </form>
-        
-        <p class="text-xs text-muted mt-2">CSV columns: company_name, industry_profession, city, email, phone, website</p>
-    </div>
-    
+<h1>Find Leads</h1>
+<div class="grid two">
+  <div class="card">
+    <h2>Search</h2>
+    <form id="search-form">
+      <label>What and where
+        <input type="text" id="query" placeholder="Chartered Accountant in Madurai" minlength="3" maxlength="200" required>
+      </label>
+      <label>Max results
+        <select id="max-results"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+      </label>
+      <button class="btn">Queue Search</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Import from CSV</h2>
+    <form id="csv-form">
+      <label>CSV file
+        <input type="file" id="csv-file" accept=".csv,text/csv" required>
+        <small>Columns: company_name, industry_profession, city, email, phone, website</small>
+      </label>
+      <label>Remove duplicates by
+        <select id="dedup"><option value="company_city">Company and city</option><option value="email">Email address</option></select>
+      </label>
+      <button class="btn">Import</button>
+    </form>
+  </div>
 </div>
-
-<h2 class="font-medium text-lg mt-6">Queued Searches</h2>
-<div class="overflow-x-auto mt-4">
-    <table class="w-full bg-card rounded-xl border-border">
-        <thead>
-            <tr class="border-b border-border text-muted text-xs uppercase">
-                <th class="py-3">Query</th>
-                <th class="py-3">Max Results</th>
-                <th class="py-3">Status</th>
-                <th class="py-3">Actions</th>
-            </tr>
-        </thead>
-        <tbody id="queued-searches">
-            <tr>
-                <td colspan="4" class="text-center text-muted py-8">No queued searches yet</td>
-            </tr>
-        </tbody>
-    </table>
+<div class="card" style="margin-top:1.25rem">
+  <h2>Searches</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Query</th><th>Found</th><th>New leads</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="searches"></tbody>
+  </table></div>
 </div>
-
+{% endblock %}
+{% block script %}
 <script>
-document.getElementById('lead-search-form').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const query = document.getElementById('search-query').value;
-    const maxResults = document.getElementById('max-results').value;
-    
-    // Show loading state
-    const button = this.querySelector('button');
-    const originalText = button.textContent;
-    button.textContent = 'Searching...';
-    button.disabled = true;
-    
-    try {
-        const response = await fetch(`/api/leads/search?query=${encodeURIComponent(query)}&max_results=${maxResults}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            // Add to queued searches list
-            const tbody = document.getElementById('queued-searches');
-            const row = document.createElement('tr');
-            row.innerHTML = `
-                <td class="py-3">${result.query}</td>
-                <td class="py-3">${result.max_results}</td>
-                <td class="py-3"><span class="badge badge-queued">${result.status}</span></td>
-                <td class="py-3">
-                    <button class="text-sm text-accent hover:underline">View</button>
-                    <button class="text-sm text-gray-400 ml-1">Skip</button>
-                </td>
-            `;
-            tbody.insertBefore(row, tbody.firstChild);
-            
-            // Reset form
-            document.getElementById('lead-search-form').reset();
-        } else {
-            alert('Search failed: ' + (result.error || 'Unknown error'));
-        }
-    } catch (err) {
-        alert('Error: ' + err.message);
-    } finally {
-        button.textContent = originalText;
-        button.disabled = false;
-    }
+const load = every(3000, async () => {
+  const list = await api("/api/searches");
+  show($("searches"), list.map((s) => `<tr>
+    <td>${esc(s.query)}${s.note ? `<div class="small muted">${esc(s.note)}</div>` : ""}</td>
+    <td class="tight">${s.found} of max ${s.max_results}</td><td>${s.added}</td><td>${badge(s.status)}</td>
+    <td class="tight">${["queued", "running"].includes(s.status) ? `<button class="link" data-id="${s.id}" data-act="skip">Skip</button>`
+      : `<button class="link" data-id="${s.id}" data-act="retry">Run again</button>`}
+      ${s.added ? '<a class="link" href="/leads">View leads</a>' : ""}</td></tr>`).join("")
+    || '<tr><td colspan="5" class="empty">No searches yet</td></tr>');
+});
+$("search-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, async () => {
+    await api("/api/leads/search", { query: $("query").value, max_results: +$("max-results").value });
+    $("query").value = "";
+    toast("The search is in the list and runs in the background.");
+    await load();
+  });
+});
+$("searches").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (b) run(b, async () => { await api(`/api/searches/${b.dataset.id}/${b.dataset.act}`, {}); await load(); });
+});
+$("csv-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, async () => {
+    const data = new FormData();
+    data.append("file", $("csv-file").files[0]);
+    data.append("dedup_by", $("dedup").value);
+    const r = await api("/api/leads/import", data);
+    e.target.reset();
+    toast(`${r.added_to_db} new leads. ${r.removed} duplicates in the file, ${r.already_known} already known.`);
+  });
 });
 </script>
-
 {% endblock %}

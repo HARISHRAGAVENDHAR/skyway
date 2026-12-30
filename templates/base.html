@@ -1,273 +1,35 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}B2B Sales Autopilot{% endblock %}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        bg: '#0a0a0f',
-                        'bg-subtle': '#12121a',
-                        fg: '#e8e8f0',
-                        muted: '#6b6b80',
-                        accent: '#00d4aa',
-                        card: '#1a1a24',
-                        border: '#2a2a3a',
-                        danger: '#ff4757',
-                        warning: '#ffa502'
-                    }
-                }
-            }
-        };
-    </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg: #0a0a0f;
-            --bg-subtle: #12121a;
-            --fg: #e8e8f0;
-            --muted: #8b8ba3;
-            --accent: #00d4aa;
-            --accent-dim: rgba(0, 212, 170, 0.15);
-            --card: #1a1a24;
-            --border: #2a2a3a;
-            --danger: #ff4757;
-            --warning: #ffa502;
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        html, body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--bg);
-            color: var(--fg);
-            margin: 0;
-            min-height: 100vh;
-        }
-
-        .app-shell {
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            background-image:
-                linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-            background-size: 60px 60px;
-        }
-
-        .nav-tab {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-            padding: 0.5rem 1rem;
-            border-radius: 0.5rem;
-            font-size: 0.875rem;
-            font-weight: 500;
-            color: var(--muted);
-            transition: background-color 0.2s ease, color 0.2s ease;
-        }
-
-        .nav-tab.active,
-        .nav-tab:hover {
-            color: #ffffff;
-            background-color: var(--accent-dim);
-        }
-
-        .status-pill {
-            display: inline-flex;
-            align-items: center;
-            padding: 0.25rem 0.65rem;
-            border-radius: 9999px;
-            font-size: 0.75rem;
-            font-weight: 500;
-            background-color: rgba(255, 255, 255, 0.06);
-            color: #cbd5e1;
-            border: 1px solid var(--border);
-        }
-
-        .status-pill.online {
-            background-color: rgba(0, 212, 170, 0.16);
-            color: #5ef2d2;
-            border-color: rgba(0, 212, 170, 0.4);
-        }
-
-        .status-pill.offline {
-            background-color: rgba(255, 71, 87, 0.14);
-            color: #ff8a94;
-            border-color: rgba(255, 71, 87, 0.35);
-        }
-
-        .kpi-card {
-            background-color: var(--card);
-            border: 1px solid var(--border);
-            border-radius: 0.75rem;
-            padding: 1.5rem;
-            transition: box-shadow 0.25s ease, border-color 0.25s ease;
-        }
-
-        .kpi-card:hover {
-            border-color: rgba(0, 212, 170, 0.35);
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
-        }
-
-        .table-row {
-            background-color: var(--card);
-            border-bottom: 1px solid var(--border);
-            transition: background-color 0.2s ease;
-        }
-
-        .table-row:hover {
-            background-color: rgba(255, 255, 255, 0.03);
-        }
-
-        .badge {
-            display: inline-flex;
-            align-items: center;
-            padding: 0.125rem 0.625rem;
-            border-radius: 9999px;
-            font-size: 0.75rem;
-            font-weight: 500;
-        }
-
-        .badge-queued {
-            background-color: rgba(59, 130, 246, 0.2);
-            color: #60a5fa;
-        }
-
-        .badge-running {
-            background-color: rgba(245, 158, 11, 0.2);
-            color: #fcd34d;
-        }
-
-        .badge-completed {
-            background-color: rgba(34, 197, 94, 0.2);
-            color: #86efac;
-        }
-
-        .badge-paused {
-            background-color: rgba(107, 114, 128, 0.2);
-            color: #d1d5db;
-        }
-
-        main input[type="text"],
-        main input[type="email"],
-        main input[type="password"],
-        main input[type="number"],
-        main select,
-        main textarea {
-            width: 100%;
-            background-color: var(--card);
-            color: var(--fg);
-            border: 1px solid var(--border);
-            border-radius: 0.5rem;
-            padding: 0.625rem 0.875rem;
-        }
-
-        main input:focus,
-        main select:focus,
-        main textarea:focus {
-            outline: none;
-            border-color: var(--accent);
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            * {
-                transition: none !important;
-                animation: none !important;
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Skyway - B2B Sales Autopilot</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2300d4aa'%3E%3Cpath d='M13 10V3L4 14h7v7l9-11h-7z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
 </head>
 <body>
-    <div class="app-shell">
-        <!-- Top Bar -->
-        <header style="background: var(--bg-subtle); border-bottom: 1px solid var(--border);" class="sticky top-0 z-50">
-            <div class="max-w-7xl mx-auto flex items-center justify-between px-6 py-3">
-                <!-- Title -->
-                <div class="flex items-center gap-3">
-                    <svg class="w-6 h-6" style="color: var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
-                    </svg>
-                    <a href="/" class="text-lg font-semibold">B2B Sales Autopilot</a>
-                </div>
-
-                <!-- Status Pills -->
-                <div class="flex items-center gap-3 flex-wrap">
-                    <span class="status-pill" id="autopilot-status">Autopilot OFF</span>
-                    <span class="status-pill" id="m365-status">M365 Disconnected</span>
-                    <span class="status-pill" id="ollama-status">Ollama Checking...</span>
-                    <span class="status-pill" id="sent-status">Sent 0/50</span>
-                </div>
-            </div>
-        </header>
-
-        <!-- Main Content -->
-        <main class="max-w-7xl w-full mx-auto p-6 pb-20 flex-1">
-            {% block content %}{% endblock %}
-        </main>
-
-        <!-- Footer/Bottom Bar -->
-        <footer style="background: var(--bg-subtle); border-top: 1px solid var(--border);" class="px-6 py-4 text-sm">
-            <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4" style="color: var(--muted);">
-                <span>B2B Sales Autopilot v0.1.0</span>
-                <span>Local-first &middot; SQLite WAL &middot; Ollama qwen2.5:1.5b</span>
-            </div>
-        </footer>
+  <header>
+    <div class="bar">
+      <a class="brand" href="/"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>B2B Sales Autopilot</a>
+      <nav aria-label="Main">
+        {% for key, href, label in [("dashboard", "/", "Dashboard"), ("find", "/find-leads", "Find Leads"), ("leads", "/leads", "Leads"),
+                                    ("queue", "/email-queue", "Email Queue"), ("demos", "/demos", "Demos"), ("settings", "/settings", "Settings")] %}
+        <a href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      <div class="pills">
+        <button class="pill" id="autopilot-status" type="button" title="Turn the autopilot on or off">Autopilot</button>
+        <a class="pill" id="mail-status" href="/settings">Mail</a>
+        <a class="pill" id="ollama-status" href="/settings#ollama">Ollama</a>
+        <a class="pill" id="sent-status" href="/email-queue">Sent</a>
+      </div>
     </div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', async function() {
-            const navTabs = document.querySelectorAll('.nav-tab');
-
-            navTabs.forEach(tab => {
-                tab.addEventListener('click', function() {
-                    navTabs.forEach(t => t.classList.remove('active'));
-                    this.classList.add('active');
-
-                    const sectionId = this.dataset.section;
-                    document.querySelectorAll('.content-section').forEach(section => {
-                        section.classList.add('hidden');
-                    });
-                    const targetSection = document.getElementById(sectionId);
-                    if (targetSection) {
-                        targetSection.classList.remove('hidden');
-                    }
-                });
-            });
-
-            if (navTabs.length > 0) {
-                navTabs[0].click();
-            }
-
-            const ollamaPill = document.getElementById('ollama-status');
-            if (ollamaPill) {
-                try {
-                    const res = await fetch('/api/settings/test-ollama');
-                    const data = await res.json();
-                    if (data && data.online) {
-                        ollamaPill.textContent = 'Ollama Online';
-                        ollamaPill.classList.remove('offline');
-                        ollamaPill.classList.add('online');
-                    } else {
-                        ollamaPill.textContent = 'Ollama Offline';
-                        ollamaPill.classList.remove('online');
-                        ollamaPill.classList.add('offline');
-                    }
-                } catch {
-                    ollamaPill.textContent = 'Ollama Offline';
-                    ollamaPill.classList.remove('online');
-                    ollamaPill.classList.add('offline');
-                }
-            }
-        });
-    </script>
+  </header>
+  <div id="alert" role="alert" hidden></div>
+  <main>{% block content %}{% endblock %}</main>
+  <footer>Skyway v1.0 · Runs on this computer</footer>
+  <div id="toast" role="status" hidden></div>
+  <script src="/static/app.js?v={{ asset_version }}"></script>
+  {% block script %}{% endblock %}
 </body>
 </html>

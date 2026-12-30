@@ -5,37 +5,60 @@ company_name + city.
 """
 import csv
 import io
-from typing import List, Dict, Any, Set, Tuple
+from typing import Any, Dict, List, Tuple
+
+from app.leads import save_lead
+
+FIELDS = ('company_name', 'industry_profession', 'city', 'email', 'phone', 'website')
 
 
 class CSVDeduplicator:
     """Deduplicate leads based on email or company_name + city."""
     
     @staticmethod
-    def read_csv_file(file_path: str) -> List[Dict[str, str]]:
-        """Read leads from a CSV file."""
+    def parse_csv(raw: bytes) -> List[Dict[str, str]]:
+        """Read leads from the bytes of a CSV file. Excel's own encodings and separators work too."""
+        try:
+            text = raw.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            text = raw.decode('cp1252', errors='replace')
+        header = text.split('\n', 1)[0]
+        delimiter = max(',;\t', key=header.count)
+        reader = csv.DictReader(io.StringIO(text, newline=''), delimiter=delimiter)
+        reader.fieldnames = [(n or '').strip().lower().replace(' ', '_') for n in reader.fieldnames or []]
+        if not {'company_name', 'email'} & set(reader.fieldnames):
+            raise ValueError("The first row must name the columns, with company_name or email among them.")
         leads = []
         try:
-            with open(file_path, 'r', encoding='utf-8') as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    # Normalize field names
-                    lead = {
-                        'company_name': row.get('company_name', '').strip(),
-                        'industry_profession': row.get('industry_profession', '').strip(),
-                        'city': row.get('city', '').strip(),
-                        'email': row.get('email', '').strip(),
-                        'phone': row.get('phone', '').strip(),
-                        'website': row.get('website', '').strip(),
-                        'source': row.get('source', 'csv_import').strip(),
-                    }
-                    # Only add if we have at least a company name or email
-                    if lead['company_name'] or lead['email']:
-                        leads.append(lead)
-        except Exception as e:
-            raise ValueError(f"Error reading CSV file: {str(e)}")
+            for row in reader:
+                lead = {f: (row.get(f) or '').strip() for f in FIELDS}
+                lead['source'] = (row.get('source') or '').strip() or 'csv_import'
+                if lead['company_name'] or lead['email']:
+                    leads.append(lead)
+        except csv.Error as e:
+            raise ValueError(f"Error reading CSV file: {e}")
         return leads
-    
+
+    @staticmethod
+    def read_csv_file(file_path: str) -> List[Dict[str, str]]:
+        """Read leads from a CSV file."""
+        with open(file_path, 'rb') as f:
+            return CSVDeduplicator.parse_csv(f.read())
+
+    @staticmethod
+    def import_leads(leads: List[Dict[str, str]], dedup_by: str = 'email') -> Dict[str, Any]:
+        """Drop duplicates inside the file, then store what the database does not have yet."""
+        dedup = (CSVDeduplicator.deduplicate_by_email if dedup_by == 'email'
+                 else CSVDeduplicator.deduplicate_by_company_city)
+        unique, removed = dedup(leads)
+        added = sum(save_lead(lead) is not None for lead in unique)
+        return {'imported': len(leads), 'deduplicated': len(unique), 'removed': removed,
+                'added_to_db': added, 'already_known': len(unique) - added, 'leads': unique}
+
+    @staticmethod
+    def import_csv_leads(file_path: str, dedup_by: str = 'email') -> Dict[str, Any]:
+        return CSVDeduplicator.import_leads(CSVDeduplicator.read_csv_file(file_path), dedup_by)
+
     @staticmethod
     def deduplicate_by_email(leads: List[Dict[str, str]]) -> Tuple[List[Dict], int]:
         """
@@ -45,7 +68,7 @@ class CSVDeduplicator:
         Returns:
             (deduplicated_leads, count_removed)
         """
-        email_map: Dict[str, Dict[str, any]] = {}
+        email_map: Dict[str, Dict[str, Any]] = {}
         removed = 0
         
         for lead in leads:
@@ -83,7 +106,7 @@ class CSVDeduplicator:
         Returns:
             (deduplicated_leads, count_removed)
         """
-        city_map: Dict[str, Dict[str, any]] = {}
+        city_map: Dict[str, Dict[str, Any]] = {}
         removed = 0
         
         for lead in leads:
@@ -94,7 +117,7 @@ class CSVDeduplicator:
                 new_score = CSVDeduplicator._score_lead(lead)['score']
                 existing_score = CSVDeduplicator._score_lead(city_map[key])['score']
                 
-                if new_score > existing_score['score']:
+                if new_score > existing_score:
                     city_map[key] = lead
                 removed += 1
             else:
@@ -103,7 +126,7 @@ class CSVDeduplicator:
         return list(city_map.values()), removed
     
     @staticmethod
-    def _score_lead(lead: Dict[str, str]) -> Dict[str, any]:
+    def _score_lead(lead: Dict[str, str]) -> Dict[str, Any]:
         """Score a lead based on available information (0-100)."""
         score = 0
         reasons = []
@@ -138,51 +161,3 @@ class CSVDeduplicator:
         
         score = min(score, 100)
         return {"score": score, "reasons": reasons}
-    
-    @staticmethod
-    def merge_leads(existing: Dict, new: Dict) -> Dict:
-        """Merge two lead records, preferring non-empty fields from new."""
-        merged = {}
-        fields = ['company_name', 'industry_profession', 'city', 'email', 'phone', 'website']
-        
-        for field in fields:
-            # Prefer new value if it exists and is non-empty, otherwise keep existing
-            new_val = new.get(field, '').strip()
-            existing_val = existing.get(field, '').strip()
-            
-            if new_val:
-                merged[field] = new_val
-            elif existing_val:
-                merged[field] = existing_val
-            else:
-                merged[field] = ''
-        
-        merged['source'] = new.get('source', existing.get('source', 'csv_import'))
-        return merged
-
-
-# Convenience functions
-def import_csv_leads(file_path: str, dedup_by: str = 'email') -> Dict[str, any]:
-    """
-    Import leads from CSV file with optional deduplication.
-    
-    Args:
-        file_path: Path to CSV file
-        dedup_by: 'email' or 'company_city'
-        
-    Returns:
-        Dictionary with imported leads and stats
-    """
-    leads = CSVDeduplicator.read_csv_file(file_path)
-    
-    if dedup_by == 'email':
-        deduped, removed = CSVDeduplicator.deduplicate_by_email(leads)
-    else:
-        deduped, removed = CSVDeduplicator.deduplicate_by_company_city(leads)
-    
-    return {
-        'imported': len(leads),
-        'deduplicated': len(deduped),
-        'removed': removed,
-        'leads': deduped
-    }

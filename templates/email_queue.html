@@ -1,185 +1,61 @@
 {% extends "base.html" %}
-
 {% block title %}Email Queue{% endblock %}
-
 {% block content %}
-<div class="max-w-6xl mx-auto">
-    
-    <!-- Queue Status Overview -->
-    <div class="kpi-card mb-6">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Email Queue Status</h2>
-        
-        <div class="grid grid-cols-2 gap-4 mb-4">
-            <div>
-                <p class="text-muted text-xs uppercase tracking-wider">Total Queued</p>
-                <p class="text-2xl font-bold" id="queue-total">0</p>
-            </div>
-            <div>
-                <p class="text-muted text-xs uppercase tracking-wider">Ready to Send</p>
-                <p class="text-2xl font-bold text-accent" id="queue-ready">0</p>
-            </div>
-            <div>
-                <p class="text-muted text-xs uppercase tracking-wider">In Progress</p>
-                <p class="text-2xl font-bold text-warning" id="queue-in-progress">0</p>
-            </div>
-            <div>
-                <p class="text-muted text-xs uppercase tracking-wider">Completed</p>
-                <p class="text-2xl font-bold text-green-400" id="queue-completed">0</p>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Email Queue Table -->
-    <div class="kpi-card mb-6">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Email Queue</h2>
-        
-        <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead>
-                    <tr class="border-b border-border text-muted text-xs uppercase">
-                        <th class="py-3">Lead</th>
-                        <th class="py-3">Step</th>
-                        <th class="py-3">Subject</th>
-                        <th class="py-3">Scheduled</th>
-                        <th class="py-3">Status</th>
-                        <th class="py-3 actions">Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="email-queue-table">
-                    <tr>
-                        <td colspan="6" class="text-center text-muted py-8">No emails in queue</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    
-    <!-- Manual Send Controls -->
-    <div class="kpi-card">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Manual Send</h2>
-        
-        <div class="grid grid-cols-2 gap-3 mb-4">
-            <select id="manual-lead-select" class="bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent">
-                <option value="">Select Lead</option>
-            </select>
-            <select id="manual-step-select" class="bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent">
-                <option value="">Select Step</option>
-            </select>
-        </div>
-        
-        <button id="btn-manual-send"
-                class="w-full bg-accent text-bg py-3 rounded-xl font-medium hover:bg-accent/90 transition-colors"
-                disabled>
-            Send Selected Email
-        </button>
-    </div>
-    
+<h1>Email Queue</h1>
+<div class="grid">
+  {% for id, label in [("total", "Total queued"), ("ready", "Ready to send"), ("in_progress", "In progress"), ("completed", "Completed"), ("failed", "Failed")] %}
+  <div class="card"><p class="label">{{ label }}</p><div class="number" id="n-{{ id }}">–</div></div>
+  {% endfor %}
 </div>
-
+<div class="card">
+  <h2>Emails</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Lead</th><th>Step</th><th>Email</th><th>Time</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</div>
+<div class="card">
+  <h2>Manual send</h2>
+  <form id="manual">
+    <div class="pair">
+      <label>Lead<select id="lead" required><option value="">Select lead</option></select></label>
+      <label>Step<select id="step"><option value="1">Step 1: Intro</option><option value="2">Step 2: Follow-up</option><option value="3">Step 3: Value</option><option value="4">Step 4: Goodbye</option></select></label>
+    </div>
+    <button class="btn">Send Selected Email</button>
+  </form>
+</div>
+{% endblock %}
+{% block script %}
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    // Populate lead selector
-    fetch('/api/leads?status=new')
-        .then(res => res.json())
-        .then(leads => {
-            const select = document.getElementById('manual-lead-select');
-            select.innerHTML = '<option value="">Select Lead</option>';
-            leads.forEach(lead => {
-                const option = document.createElement('option');
-                option.value = lead.id;
-                option.textContent = `${lead.company_name} (${lead.email || 'no email'})`;
-                select.appendChild(option);
-            });
-        });
-    
-    // Populate step selector
-    const stepSelect = document.getElementById('manual-step-select');
-    [1, 2, 3, 4].forEach(step => {
-        const option = document.createElement('option');
-        option.value = step;
-        const stepNames = {1: 'Step 1: Intro', 2: 'Step 2: Follow-Up', 3: 'Step 3: ROI', 4: 'Step 4: Breakup'};
-        option.textContent = stepNames[step];
-        stepSelect.appendChild(option);
-    });
+const open = new Set();
+const load = every(5000, async () => {
+  const { counts, emails } = await api("/api/email/queue");
+  for (const [k, v] of Object.entries(counts)) $(`n-${k}`).textContent = v;
+  show($("rows"), emails.map((m) => `<tr>
+    <td>${esc(m.company_name)}<div class="small muted">${esc(m.to_email)}</div></td><td class="tight">${m.step} of 4</td>
+    <td><details data-id="${m.id}" style="border:0;padding:0"><summary>${esc(m.subject)}</summary><div class="mail">${esc(m.body)}</div></details>
+      ${m.error ? `<div class="small bad">${esc(m.error)}</div>` : ""}</td>
+    <td class="tight">${esc(when(m.sent_at || m.scheduled_at))}</td><td>${badge(m.status)}</td>
+    <td class="tight">${m.status === "failed" ? `<button class="link" data-id="${m.id}" data-act="retry">Retry</button>` : ""}
+      ${["queued", "failed"].includes(m.status) ? `<button class="link" data-id="${m.id}" data-act="mark-sent">Mark Sent</button>` : ""}</td></tr>`).join("")
+    || '<tr><td colspan="6" class="empty">No emails yet. Open a lead and generate its sequence, or turn the autopilot on.</td></tr>');
+  document.querySelectorAll("details[data-id]").forEach((d) => { if (open.has(d.dataset.id)) d.open = true; });
 });
-
-document.getElementById('btn-manual-send').addEventListener('click', function() {
-    const leadId = document.getElementById('manual-lead-select').value;
-    const step = document.getElementById('manual-step-select').value;
-    
-    if (!leadId || !step) {
-        alert('Please select a lead and step');
-        return;
-    }
-    
-    // Show confirmation
-    if (!confirm(`Send step ${step} email to lead ${leadId}?`)) {
-        return;
-    }
-    
-    fetch('/api/email/send-manual', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({lead_id: parseInt(leadId), step: parseInt(step)})
-    })
-    .then(res => res.json())
-    .then(result => {
-        if (result.success) {
-            alert('Email sent successfully!');
-            loadEmailQueue();
-        } else {
-            alert('Failed to send: ' + (result.error || 'Unknown error'));
-        }
-    })
-    .catch(err => {
-        alert('Error: ' + err.message);
-    });
+$("rows").addEventListener("toggle", (e) => { if (e.target.open) open.add(e.target.dataset.id); else if (e.target.isConnected) open.delete(e.target.dataset.id); }, true);
+$("rows").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (b) run(b, async () => { await api(`/api/email/${b.dataset.id}/${b.dataset.act}`, {}); await load(); });
 });
-
-async function loadEmailQueue() {
-    try {
-        const response = await fetch('/api/email/queue', {
-            method: 'GET',
-            headers: {'Content-Type': 'application/json'}
-        });
-        
-        const queue = await response.json();
-        renderEmailQueue(queue);
-    } catch (err) {
-        console.error('Error loading email queue:', err);
-    }
-}
-
-function renderEmailQueue(queue) {
-    const tbody = document.getElementById('email-queue-table');
-    
-    if (!queue || queue.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-8">No emails in queue</td></tr>';
-        return;
-    }
-    
-    tbody.innerHTML = queue.map((item, idx) => `
-        <tr class="table-row">
-            <td class="py-3 font-medium">${item.company_name || 'Unknown'}</td>
-            <td class="py-3">
-                <span class="badge badge-${item.step === 4 ? 'paused' : 'queued'}">
-                    Step ${item.step}
-                </span>
-            </td>
-            <td class="py-3 truncated-text" title="${item.subject || ''}">${item.subject || '—'}</td>
-            <td class="py-3">${item.scheduled_at || '—'}</td>
-            <td class="py-3">
-                <span class="badge ${item.status}">
-                    ${item.status}
-                </span>
-            </td>
-            <td class="py-3 actions">
-                ${item.status !== 'completed' ? '<button class="text-xs text-accent hover:underline">Retry</button>' : '—'}
-                ${item.status !== 'sent' ? '<button class="text-xs text-green-400 hover:underline ml-1">Mark Sent</button>' : '—'}
-            </td>
-        </tr>
-    `).join('');
-}
+run(null, async () => {
+  const lists = await Promise.all(["new", "sequenced", "contacted"].map((s) => api(`/api/leads?status=${s}&has_email=true&limit=500`)));
+  $("lead").insertAdjacentHTML("beforeend", lists.flatMap((r) => r.leads).map((l) => `<option value="${l.id}">${esc(l.company_name)} (${esc(l.email)})</option>`).join(""));
+});
+$("manual").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!confirm(`Send step ${$("step").value} to ${$("lead").selectedOptions[0].text}?`)) return;
+  run(e.submitter, async () => {
+    try { await api("/api/email/send-manual", { lead_id: +$("lead").value, step: +$("step").value }); toast("Email sent."); } finally { await load(); }
+  });
+});
 </script>
-
 {% endblock %}

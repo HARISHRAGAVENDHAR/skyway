@@ -1,62 +1,42 @@
 @echo off
-title B2B Sales Autopilot - Local Web App
-color 0A
-cls
-echo.
-echo ==========================================
-echo B2B Sales Autopilot
-echo ==========================================
-echo.
-echo Loading local B2B Sales Autopilot application...
-echo.
-echo.
-echo ------------------------------------------
-echo Prerequisites check
-echo ------------------------------------------
-echo.
-REM Check Python
-python --version >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [ERROR] Python not found. Please install Python 3.10+.
-    echo.
+title Skyway - B2B Sales Autopilot
+cd /d "%~dp0"
+
+set "PY=python"
+where py >nul 2>&1 && set "PY=py -3"
+%PY% -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] Python 3.10 or newer was not found. Install it from https://www.python.org/downloads/
+    echo         and tick "Add python.exe to PATH".
     pause
     exit /b 1
 )
-echo [OK] Python detected
-echo.
-REM Check if we're in the project directory
-if not exist "app\main.py" (
-    echo [ERROR] Project files not found.
-    echo Please run this batch file from the B2B Sales Autopilot project directory.
-    echo.
-    pause
-    exit /b 1
+
+if not exist "venv\Scripts\python.exe" (
+    echo Preparing Skyway. This happens only once and takes a few minutes...
+    %PY% -m venv venv
+    if errorlevel 1 goto failed
 )
-echo [OK] Project files found
-echo.
-REM Check Playwright browsers
-echo Checking Playwright browsers...
-python -c "from playwright.async_api import async_playwright; print('Playwright ready')" 2>&1 | find "ready" >nul
-if %errorlevel% neq 0 (
-    echo [WARNING] Installing Playwright browsers...
-    python -m playwright install chromium 2>nul
+fc /b requirements.txt venv\installed.txt >nul 2>&1
+if errorlevel 1 (
+    echo Installing packages...
+    venv\Scripts\python.exe -m pip install -q -r requirements.txt
+    if errorlevel 1 goto failed
+    venv\Scripts\python.exe -m playwright install chromium
+    if errorlevel 1 echo [NOTE] No own browser was installed. Skyway uses Chrome or Edge instead.
+    copy /y requirements.txt venv\installed.txt >nul
 )
-echo [OK] Playwright ready
+
 echo.
-echo ------------------------------------------
-echo Starting B2B Sales Autopilot...
-echo ------------------------------------------
+echo Skyway runs at http://127.0.0.1:8000
+echo Keep this window open. Press Ctrl+C to stop.
 echo.
-echo The web application will open at:
-echo http://127.0.0.1:8000
-echo.
-echo Press Ctrl+C in this window to stop the server
-echo.
-echo.
-REM Start the FastAPI application
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-echo.
-echo.
-echo B2B Sales Autopilot has stopped.
-echo
+start "" /b cmd /c "timeout /t 3 /nobreak >nul & start http://127.0.0.1:8000"
+venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level warning
 pause
+exit /b
+
+:failed
+echo [ERROR] The installation did not work. Check the internet connection and start again.
+pause
+exit /b 1

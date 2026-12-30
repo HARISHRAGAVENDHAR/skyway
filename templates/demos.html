@@ -1,146 +1,64 @@
 {% extends "base.html" %}
-
 {% block title %}Demos{% endblock %}
-
 {% block content %}
-<div class="max-w-6xl mx-auto">
-    
-    <!-- Demo Calendar Overview -->
-    <div class="kpi-card mb-6">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Demo Calendar</h2>
-        
-        <div class="grid grid-cols-2 gap-4 mb-4">
-            <div>
-                <p class="text-muted text-xs uppercase tracking-wider">Total Demos</p>
-                <p class="text-2xl font-bold" id="demo-total">0</p>
-            </div>
-            <div>
-                <p class="text-muted text-xs uppercase tracking-wider">Today</p>
-                <p class="text-2xl font-bold text-accent" id="demo-today">0</p>
-            </div>
-        </div>
-    </div>
-    
-    <!-- Demo List -->
-    <div class="kpi-card">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Scheduled Demos</h2>
-        
-        <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead>
-                    <tr class="border-b border-border text-muted text-xs uppercase">
-                        <th class="py-3">Date/Time</th>
-                        <th class="py-3">Prospect</th>
-                        <th class="py-3">Email</th>
-                        <th class="py-3">Duration</th>
-                        <th class="py-3 status">Status</th>
-                        <th class="py-3 actions">Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="demos-table">
-                    <tr>
-                        <td colspan="6" class="text-center text-muted py-8">No demos scheduled</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-    
-    <!-- Generate Demo .ics -->
-    <div class="kpi-card mt-6">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Generate Demo Invite</h2>
-        
-        <form id="demo-gen-form" class="space-y-3">
-            <div>
-                <label class="block text-sm font-medium mb-2">Prospect</label>
-                <select id="demo-prospect-select" class="bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent">
-                    <option value="">Select Prospect</option>
-                </select>
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Duration (minutes)</label>
-                <select id="demo-duration" class="bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent">
-                    <option value="15">15 minutes</option>
-                    <option value="30">30 minutes</option>
-                    <option value="60">60 minutes</option>
-                </select>
-            </div>
-            
-            <button type="submit"
-                    class="w-full bg-accent text-bg py-3 rounded-xl font-medium hover:bg-accent/90 transition-colors">
-                Generate .ics Invite
-            </button>
-        </form>
-        
-        <p class="text-xs text-muted mt-2">15-minute and 30-minute demo slots with 24h/2h reminders</p>
-    </div>
-    
+<h1>Demos</h1>
+<div class="grid">
+  <div class="card"><p class="label">Scheduled</p><div class="number" id="n-total">–</div></div>
+  <div class="card"><p class="label">Today</p><div class="number" id="n-today">–</div></div>
 </div>
-
+<div class="card">
+  <h2>New demo</h2>
+  <form id="demo-form">
+    <div class="pair">
+      <label>Lead<select id="lead" required><option value="">Select lead</option></select></label>
+      <label>Date and time<input type="datetime-local" id="starts" required></label>
+      <label>Duration<select id="duration"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">60 minutes</option></select></label>
+    </div>
+    <button class="btn">Schedule and Download Invite</button>
+    <p class="small muted" style="margin:0">The calendar file reminds you 24 hours and 2 hours before. Follow-up emails to this lead stop.</p>
+  </form>
+</div>
+<div class="card">
+  <h2>All demos</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Date and time</th><th>Lead</th><th>Email</th><th>Duration</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block script %}
 <script>
-document.getElementById('demo-gen-form').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const prospectId = document.getElementById('demo-prospect-select').value;
-    const duration = document.getElementById('demo-duration').value;
-    
-    if (!prospectId) {
-        alert('Please select a prospect');
-        return;
-    }
-    
-    const button = this.querySelector('button');
-    const originalText = button.textContent;
-    button.textContent = 'Generating...';
-    button.disabled = true;
-    
-    try {
-        const response = await fetch('/api/demos/generate-ics', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({prospect_id: parseInt(prospectId), duration_minutes: parseInt(duration)})
-        });
-        
-        const result = await response.json();
-        
-        if (result.success && result.ics_content) {
-            // Create download link
-            const blob = new Blob([result.ics_content], {type: 'text/calendar'});
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `demo_invite_${result.prospect_name}.ics`;
-            a.click();
-            URL.revokeObjectURL(url);
-        } else {
-            alert('Failed to generate: ' + (result.error || 'Unknown error'));
-        }
-    } catch (err) {
-        alert('Error: ' + err.message);
-    } finally {
-        button.textContent = originalText;
-        button.disabled = false;
-    }
+async function load() {
+  const demos = await api("/api/demos");
+  const planned = demos.filter((d) => d.status === "scheduled"), today = new Date().toDateString();
+  $("n-total").textContent = planned.length;
+  $("n-today").textContent = planned.filter((d) => new Date(d.starts_at.replace(" ", "T")).toDateString() === today).length;
+  show($("rows"), demos.map((d) => `<tr><td class="tight">${esc(when(d.starts_at))}</td><td>${esc(d.company_name)}</td><td>${esc(d.email)}</td>
+    <td class="tight">${d.duration_minutes} min</td><td>${badge(d.status)}</td>
+    <td class="tight">${d.status === "scheduled" ? `<a class="link" href="/api/demos/${d.id}/invite.ics">Invite</a>
+      <button class="link" data-id="${d.id}" data-act="completed">Done</button><button class="link" data-id="${d.id}" data-act="cancelled">Cancel</button>` : ""}</td></tr>`).join("")
+    || '<tr><td colspan="6" class="empty">No demos scheduled</td></tr>');
+}
+$("demo-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, async () => {
+    const r = await api("/api/demos/generate-ics", { prospect_id: +$("lead").value, starts_at: $("starts").value, duration_minutes: +$("duration").value });
+    e.target.reset();
+    toast("The demo is scheduled.");
+    location.href = `/api/demos/${r.id}/invite.ics`;
+    await load();
+  });
+});
+$("rows").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (b) run(b, async () => { await api(`/api/demos/${b.dataset.id}/${b.dataset.act}`, {}); await load(); });
+});
+run(null, load);
+run(null, async () => {
+  const { leads } = await api("/api/leads?limit=500");
+  const rank = (l) => ({ replied: 0, contacted: 1 }[l.status] ?? 2);
+  leads.sort((a, b) => rank(a) - rank(b));
+  $("lead").insertAdjacentHTML("beforeend", leads.map((l) => `<option value="${l.id}">${esc(l.company_name)} (${esc(l.status)})</option>`).join(""));
 });
 </script>
-
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    // Populate prospect selector
-    fetch('/api/leads?status=contacted')
-        .then(res => res.json())
-        .then(leads => {
-            const select = document.getElementById('demo-prospect-select');
-            select.innerHTML = '<option value="">Select Prospect</option>';
-            leads.forEach(lead => {
-                const option = document.createElement('option');
-                option.value = lead.id;
-                option.textContent = `${lead.company_name} (${lead.email || 'no email'})`;
-                select.appendChild(option);
-            });
-        });
-});
-</script>
-
 {% endblock %}

@@ -1,267 +1,126 @@
-"""
-Email Sequencing & Domain Brain
-Generates 4-step email sequences per lead via local Ollama with deterministic
-template fallback. Handles product tracks and PDF brief generation.
-"""
-import asyncio
-from typing import Dict, List, Optional, Any
+"""The four emails for a lead: intro, day 3, day 7 and a goodbye on day 12."""
+import re
+from typing import Any, Dict
 
-from .ollama_client import (
-    OllamaClient,
-    generate_email_sequence_for_lead,
-    generate_pdf_brief_for_lead,
-    OllamaClient as OllamaClientAlias,
-)
-from app.database import add_lead, get_lead, update_lead, set_lead_status, \
-    increment_send_counter, update_qualification_score, get_settings
+from app.database import get_emails, get_lead, save_sequence
+from app.ollama_client import OllamaClient
+
+OPT_OUT = "If you would rather not hear from me, reply \"stop\" and I will not write again."
+# The sender is filled in when an email is shown or sent, so a change in Settings reaches waiting emails too.
+SIGNATURE = "Best regards,\n{{sender_name}}\n{{sender_company}}"
+
+
+def render(text: str, settings: Dict[str, str]) -> str:
+    """Put the sender into an email."""
+    for key in ("sender_name", "sender_company"):
+        text = text.replace("{{" + key + "}}", settings.get(key) or "")
+    return text.rstrip()
+
+
+def split_body(body: str):
+    """(greeting, middle, ending) of an email written by this module."""
+    greeting, rest = body.split("\n\n", 1)
+    middle, ending = rest.split("\n\n" + OPT_OUT, 1)
+    return greeting, middle, OPT_OUT + ending
 
 
 class EmailSequencer:
-    """Generates and manages email sequences for leads."""
-    
-    # Product tracks configuration
     PRODUCT_TRACKS = {
         "erp_cloud": {
             "name": "ERP Cloud",
-            "description": "Cloud-based ERP solution for business process automation",
-            "key_benefits": [
-                "Scalable infrastructure",
-                "Real-time analytics",
-                "Reduced IT overhead",
-            ],
+            "topic": "accounting and ERP software",
+            "offer": "run accounting and ERP software such as Tally, Busy or SAP on a cloud server",
+            "problem": "the software sits on one office computer, so work waits when that computer is busy, off or broken",
+            "benefit": "Your team opens the same software and the same data from any office or from home, and backups run on their own",
         },
         "ad_multi_branch": {
             "name": "AD Multi-Branch",
-            "description": "Active Directory & multi-branch management solution",
-            "key_benefits": [
-                "Centralized user management",
-                "Branch-level reporting",
-                "Secure access control",
-            ],
+            "topic": "user access across your offices",
+            "offer": "manage users, passwords and file access for all offices in one place with Active Directory",
+            "problem": "every office keeps its own users and files, and nobody is sure who can still open what",
+            "benefit": "You add or remove a person once, and it applies in every office",
         },
         "cloud_vm": {
             "name": "Cloud VM",
-            "description": "Cloud virtual machine infrastructure for enterprise",
-            "key_benefits": [
-                "On-demand resources",
-                "Business continuity",
-                "Cost optimization",
-            ],
+            "topic": "your office server",
+            "offer": "replace the office server with a cloud server that we set up and look after",
+            "problem": "the office server gets old, needs repairs and stops work when it fails",
+            "benefit": "You can add capacity when you need it, and there is no hardware in the office to maintain",
         },
         "website_ecom": {
             "name": "Website E-Com",
-            "description": "E-commerce website optimization and setup",
-            "key_benefits": [
-                "Online store setup",
-                "Payment integration",
-                "Inventory management",
-            ],
+            "topic": "selling online",
+            "offer": "set up a website or online shop with payments and stock in one place",
+            "problem": "customers ask for photos and prices by phone, one by one",
+            "benefit": "Customers see your products and order at any time, and orders arrive in one list",
         },
     }
-    
+
     @classmethod
-    def get_product_track_info(cls, track_name: str) -> Optional[Dict]:
-        """Get product track configuration."""
-        return cls.PRODUCT_TRACKS.get(track_name)
-    
-    @classmethod
-    def generate_sequence_for_lead(
-        cls,
-        lead_id: int,
-        product_track: str = "",
-    ) -> Dict[str, any]:
-        """
-        Generate a 4-step email sequence for a lead.
-        
-        Args:
-            lead_id: Database lead ID
-            product_track: Product track to tailor the sequence
-            
-        Returns:
-            Dictionary with sequence and lead info
-        """
-        # Get lead from database
-        from app.database import get_lead
-        lead = get_lead(lead_id)
-        if not lead:
-            return {"error": f"Lead {lead_id} not found"}
-        
-        # Build lead info dict
-        lead_info = {
-            "company_name": lead.get("company_name", ""),
-            "industry_profession": lead.get("industry_profession", ""),
-            "city": lead.get("city", ""),
-            "email": lead.get("email", ""),
-            "phone": lead.get("phone", ""),
-            "website": lead.get("website", ""),
-            "contact_name": "",  # Will be extracted if available
-        }
-        
-        # Generate email sequence (uses deterministic templates primarily)
-        sequence = OllamaClient.generate_email_sequence(lead_info, product_track=product_track)
-        
-        # Generate PDF brief
-        pdf_bytes = OllamaClient.generate_pdf_brief(
-            lead_info, sequence, product_track=product_track
-        )
-        
-        return {
-            "lead_id": lead_id,
-            "company_name": lead.get("company_name", ""),
-            "product_track": product_track or cls._infer_product_track(lead),
-            "sequence": sequence,
-            "pdf_brief_bytes": pdf_bytes,
-            "pdf_filename": f"brief_{lead.get('company_name', 'prospect').replace(' ', '_')}.pdf",
-            "generated_at": __import__('datetime').datetime.now().isoformat(),
-        }
-    
-    @staticmethod
-    def _infer_product_track(lead: Dict) -> str:
-        """Infer the most suitable product track from lead data."""
-        company = lead.get("company_name", "").lower()
-        industry = lead.get("industry_profession", "").lower()
-        website = lead.get("website", "").lower()
-        
-        # Check for multi-branch clues
-        if any(kw in company for kw in ["group", "inc", "ltd", "corp", "llc"]):
-            return "ad_multi_branch"
-        
-        # Check industry clues
-        if any(kw in industry for kw in ["accounting", "chartered", "financial"]):
+    def _infer_product_track(cls, lead: Dict[str, Any]) -> str:
+        """The offer that fits best, from what is known about the company."""
+        company = (lead.get("company_name") or "").lower()
+        industry = (lead.get("industry_profession") or "").lower()
+        if lead.get("tech_stack"):
             return "erp_cloud"
-        if any(kw in industry for kw in ["manufacturing", "production"]):
+        if re.search(r"account|audit|\btax\b|financ", f"{industry} {company}"):
+            return "erp_cloud"
+        if re.search(r"\b(?:group|inc|corp|llc|branches)\b", company) or re.search(r"logistic|hospital|\bbank", industry):
+            return "ad_multi_branch"
+        if re.search(r"manufactur|production|factory|industr|engineer", industry):
             return "cloud_vm"
-        if any(kw in industry for kw in ["e-commerce", "retail", "shop"]):
+        if re.search(r"commerce|retail|shop|store|showroom|boutique|jewel", industry):
             return "website_ecom"
-        
-        # Default
         return "erp_cloud"
-    
+
     @classmethod
-    def save_sequence_to_db(
-        cls,
-        lead_id: int,
-        product_track: str,
-        sequence: Dict[int, str],
-    ) -> bool:
-        """Save the generated email sequence to the database."""
-        from app.database import update_lead
-        
-        # Store the sequence as JSON in a field or update status
-        # For now, we'll update the lead with the product track and mark as sequenced
+    def build_sequence(cls, lead: Dict[str, Any], product_track: str = "") -> Dict[int, Dict[str, str]]:
+        """{step: {"subject", "body"}}. The same lead always gets the same text, and there are no links."""
+        track = cls.PRODUCT_TRACKS.get(product_track) or cls.PRODUCT_TRACKS[cls._infer_product_track(lead)]
+        name = lead.get("company_name") or "your company"
+        where = f" in {lead['city']}" if lead.get("city") else ""
+        greeting = f"Dear {lead['contact_name']}," if lead.get("contact_name") else "Hello,"
+        texts = {
+            1: (f"A question about {track['topic']} at {name}",
+                f"Introducing us in one line: we help companies {track['offer']}. I came across {name}{where} and thought of you.\n\n"
+                f"Often {track['problem']}. How do you handle this today?"),
+            2: (f"Following up with {name}",
+                f"I wrote to you a few days ago about {track['topic']}.\n\n"
+                f"{track['benefit']}. Would a 15-minute demo be useful for {name}?"),
+            3: (f"What would change for {name}",
+                f"One more thought about {track['topic']}: the cost is easiest to judge against what you spend today "
+                f"on repairs, waiting time and extra work.\n\n"
+                f"If you tell me roughly how many people would use it, I can prepare a comparison for {name}. "
+                f"How many would that be?"),
+            4: (f"My final email to {name}",
+                f"This is my final email about {track['topic']}, as now may not be the right time.\n\n"
+                f"If it becomes a topic later, simply reply to this email. Thank you for your time."),
+        }
+        return {step: {"subject": " ".join(subject.split()), "body": f"{greeting}\n\n{middle}\n\n{OPT_OUT}\n\n{SIGNATURE}"}
+                for step, (subject, middle) in texts.items()}
+
+    @classmethod
+    def generate_email_sequence(cls, lead: Dict[str, Any], product_track: str = "") -> Dict[int, str]:
+        """The four email texts."""
+        return {step: mail["body"] for step, mail in cls.build_sequence(lead, product_track).items()}
+
+    @classmethod
+    def create_for_lead(cls, lead_id: int, product_track: str = "") -> Dict[str, Any]:
+        """Write and queue the emails for a stored lead."""
         lead = get_lead(lead_id)
         if not lead:
-            return False
-        
-        # Update lead with product track info and status
-        update_data = {
-            "qualification_score": lead.get("qualification_score", 0),
-            "status": "sequenced",
-        }
-        
-        # In a full implementation, we'd have a separate email_sequences table
-        # For now, just mark the lead
-        return update_lead(lead_id, **update_data)
+            return {"success": False, "error": "Lead not found"}
+        if not lead["email"]:
+            return {"success": False, "error": "This lead has no email address."}
+        if lead["status"] != "new":
+            return {"success": False, "error": f"This lead is already {lead['status']}. Use Reset Sequence to start over."}
+        track = product_track if product_track in cls.PRODUCT_TRACKS else cls._infer_product_track(lead)
+        return {"success": True, "queued": save_sequence(lead_id, cls.build_sequence(lead, track), track)}
 
-
-class DomainBrain:
-    """Domain intelligence for lead qualification and sequencing."""
-    
-    # ERP/tech indicators per product track
-    ERP_INDICATORS = {
-        "erp_cloud": ["erp", "enterprise resource", "sap", "tally", "busy", "zoho", 
-                      "integration", "modular", "cloud-based"],
-        "ad_multi_branch": ["active directory", "multi-branch", "multi branch",
-                          "branch office", "distributed", "heterogeneous"],
-        "cloud_vm": ["cloud server", "vm", "virtual machine", "infrastructure",
-                     "hosting", "scalable compute"],
-        "website_ecom": ["e-commerce", "online store", "shopping cart",
-                         "payment gateway", "web store"],
-    }
-    
     @classmethod
-    def assess_product_track(cls, lead: Dict) -> str:
-        """
-        Assess which product track best fits a lead.
-        
-        Args:
-            lead: Lead dictionary with company info
-            
-        Returns:
-            Product track name
-        """
-        company = lead.get("company_name", "").lower()
-        industry = lead.get("industry_profession", "").lower()
-        website = lead.get("website", "").lower()
-        
-        scores = {}
-        for track, indicators in cls.ERP_INDICATORS.items():
-            score = 0
-            for indicator in indicators:
-                # Check in company name
-                if indicator in company:
-                    score += 2
-                # Check in industry
-                if indicator in industry:
-                    score += 3
-                # Check in website
-                if indicator in website:
-                    score += 5
-            scores[track] = score
-        
-        # Return highest scoring track, or default
-        if scores and max(scores.values()) > 0:
-            return max(scores, key=scores.get)
-        return "erp_cloud"  # Default
-    
-    @classmethod
-    def extract_tech_clues(cls, lead: Dict) -> Dict[str, bool]:
-        """Extract detected tech/ERP clues from lead data."""
-        clues = {}
-        all_text = " ".join([
-            str(lead.get("company_name", "")),
-            str(lead.get("industry_profession", "")),
-            str(lead.get("website", "")),
-        ]).lower()
-        
-        for track, indicators in cls.ERP_INDICATORS.items():
-            clues[track] = any(ind in all_text for ind in indicators)
-        
-        return clues
-
-
-# Convenience functions
-async def create_email_sequence(
-    lead_id: int,
-    product_track: str = "",
-) -> Dict[str, any]:
-    """Create email sequence for a lead and save to DB."""
-    result = EmailSequencer.generate_sequence_for_lead(lead_id, product_track)
-    EmailSequencer.save_sequence_to_db(lead_id, product_track, result.get("sequence", {}))
-    return result
-
-
-async def create_pdf_brief(
-    lead_id: int,
-    product_track: str = "",
-) -> bytes:
-    """Create PDF brief for a lead."""
-    from app.database import get_lead
-    lead = get_lead(lead_id)
-    if not lead:
-        return b""
-    
-    lead_info = {
-        "company_name": lead.get("company_name", ""),
-        "industry_profession": lead.get("industry_profession", ""),
-        "city": lead.get("city", ""),
-        "email": lead.get("email", ""),
-        "phone": lead.get("phone", ""),
-        "website": lead.get("website", ""),
-        "contact_name": "",
-    }
-    
-    sequence = await generate_email_sequence_for_lead(lead_id, product_track)
-    return EmailSequencer.generate_pdf_brief(
-        lead_info, sequence.get("sequence", {}), product_track=product_track
-    )
+    def pdf_brief(cls, lead: Dict[str, Any], settings: Dict[str, str]) -> bytes:
+        track = lead.get("product_track") or cls._infer_product_track(lead)
+        stored = {m["step"]: m["body"] for m in get_emails(lead["id"])}
+        texts = {**cls.generate_email_sequence(lead, track), **stored}
+        return OllamaClient.generate_pdf_brief(lead, {s: render(t, settings) for s, t in texts.items()},
+                                               cls.PRODUCT_TRACKS[track]["name"])

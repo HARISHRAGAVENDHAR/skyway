@@ -1,26 +1,18 @@
 #!/bin/bash
-# run.sh - Start the B2B Sales Autopilot application
-
-echo "Starting B2B Sales Autopilot..."
+# Starts Skyway. The first start installs everything it needs.
+set -e
 cd "$(dirname "$0")"
 
-# Check if Python packages are installed
-if [ ! -d "venv" ]; then
-    echo "Creating virtual environment..."
-    python -m venv venv
+if [ ! -x venv/bin/python ]; then
+    echo "Preparing Skyway. This happens only once and takes a few minutes..."
+    python3 -m venv venv
+fi
+if ! cmp -s requirements.txt venv/installed.txt; then
+    echo "Installing packages..."
+    venv/bin/python -m pip install -q -r requirements.txt
+    venv/bin/python -m playwright install chromium || echo "No own browser was installed. Skyway uses Chrome instead."
+    cp requirements.txt venv/installed.txt
 fi
 
-# Activate virtual environment
-source venv/bin/activate
-
-# Install dependencies
-echo "Installing dependencies..."
-pip install -r requirements.txt
-
-# Install Playwright browsers if needed
-echo "Checking Playwright browsers..."
-python -c "from playwright.async_api import async_playwright; print('Playwright available')" 2>/dev/null || python -m playwright install chromium
-
-# Start the application
-echo "Starting FastAPI server on http://127.0.0.1:8000"
-uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+echo "Skyway runs at http://127.0.0.1:8000 (press Ctrl+C to stop)"
+exec venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --log-level warning

@@ -1,295 +1,88 @@
 {% extends "base.html" %}
-
 {% block title %}Settings{% endblock %}
-
 {% block content %}
-<div class="max-w-6xl mx-auto">
-    
-    <!-- Sender Profile -->
-    <div class="kpi-card mb-6">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Sender Profile</h2>
-        
-        <form id="sender-profile-form" class="space-y-4">
-            <div>
-                <label class="block text-sm font-medium mb-2">Sender Name</label>
-                <input type="text" id="sender-name" 
-                       class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('sender_name', '') }}">
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Sender Email</label>
-                <input type="email" id="sender-email" 
-                       class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('sender_email', '') }}">
-                <p class="text-xs text-muted mt-1">Use an @microsoftonline.com address for M365 integration</p>
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">SMTP Password</label>
-                <input type="password" id="sender-password" 
-                       class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
-                       placeholder="Enter SMTP password (optional if using M365)">
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">M365 Chrome Profile Path</label>
-                <input type="text" id="chrome-profile-path" 
-                       class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('chrome_profile_path', '') }}"
-                       placeholder="e.g. C:\\Users\\haris\\AppData\\Local\\Google\\Chrome\\User Data">
-                <p class="text-xs text-muted mt-1">Leave blank to use temporary profile each session</p>
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">M365 Connect Session</label>
-                <button type="button" id="btn-connect-m365"
-                        class="w-full bg-bg-subtle text-gray-300 px-4 py-3 rounded-lg font-medium hover:bg-gray-700/30 transition-colors">
-                    Connect M365 Session
-                </button>
-                <p class="text-xs text-muted mt-1">Opens Chrome to outlook.office.com/mail/ for login</p>
-            </div>
-        </form>
+<h1>Settings</h1>
+<div class="grid two">
+  <div class="card">
+    <h2>Sender Profile</h2>
+    <form data-save="/api/settings/save-sender">
+      <label>Your name<input type="text" name="sender_name" value="{{ settings.sender_name }}" required></label>
+      <label>Your company<input type="text" name="sender_company" value="{{ settings.sender_company }}"></label>
+      <label>Your email<input type="email" name="sender_email" value="{{ settings.sender_email }}"></label>
+      <h3>SMTP (Gmail, Zoho and others)</h3>
+      <div class="pair">
+        <label>SMTP server<input type="text" name="smtp_host" value="{{ settings.smtp_host }}" placeholder="smtp.gmail.com"></label>
+        <label>Port<input type="number" name="smtp_port" value="{{ settings.smtp_port or 587 }}"></label>
+      </div>
+      <label>SMTP password<input type="password" name="smtp_password" autocomplete="new-password" placeholder="{{ 'Saved. Type to replace it' if settings.has_password }}">
+        <small>Gmail needs an app password. It is stored in the database on this computer.</small></label>
+      <label>IMAP server for replies<input type="text" name="imap_host" value="{{ settings.imap_host }}" placeholder="imap.gmail.com">
+        <small>With it, follow-ups stop by themselves when someone answers.</small></label>
+      <label>Browser profile folder for Microsoft 365<input type="text" name="chrome_profile_path" value="{{ settings.chrome_profile_path }}" placeholder="Leave empty to use Skyway's own folder">
+        <small>Do not choose the folder that your normal Chrome uses.</small></label>
+      <button class="btn">Save Sender Profile</button>
+    </form>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h2>Microsoft 365</h2>
+      <p class="small muted">Opens a browser window with Outlook. Sign in once; the window closes when your inbox appears. Skyway then sends through Outlook instead of SMTP.</p>
+      <div class="row"><button class="btn" id="connect">Connect M365 Session</button>
+      <button class="btn plain" id="disconnect"{{ "" if settings.m365_connected == "1" else " hidden" }}>Use SMTP instead</button></div>
     </div>
-    
-    <!-- Business Hours & Limits -->
-    <div class="kpi-card mb-6">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Business Hours & Sending Limits</h2>
-        
-        <form id="safety-controls-form" class="grid grid-cols-2 gap-4">
-            <div>
-                <label class="block text-sm font-medium mb-2">Business Hours Start</label>
-                <input type="time" id="business-hours-start" 
-                       class="w-full bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('business_hours_start', '09:00') }}">
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Business Hours End</label>
-                <input type="time" id="business-hours-end" 
-                       class="w-full bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('business_hours_end', '17:00') }}">
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Daily Send Cap</label>
-                <input type="number" id="daily-send-cap" 
-                       class="w-full bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('daily_send_cap', '50') }}">
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Send Interval (seconds)</label>
-                <input type="number" id="send-interval" 
-                       class="w-full bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('send_interval_secs', '300') }}">
-                <p class="text-xs text-muted mt-1">Minimum seconds between emails</p>
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Warm-up Ramp</label>
-                <div class="flex items-center gap-2">
-                    <input type="checkbox" id="warmup-ramp" 
-                           class="rounded border-gray-600" 
-                           {{ 'checked' if settings.get('warmup_ramp', False) }}>
-                    <span class="text-sm text-muted">Start with fewer emails and ramp up</span>
-                </div>
-            </div>
-        </form>
-    </div>
-    
-    <!-- Ollama Model -->
-    <div class="kpi-card mb-6">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Ollama Configuration</h2>
-        
-        <form id="ollama-config-form" class="grid grid-cols-2 gap-4">
-            <div>
-                <label class="block text-sm font-medium mb-2">Ollama Model</label>
-                <input type="text" id="ollama-model" 
-                       class="w-full bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('ollama_model', 'qwen2.5:1.5b') }}">
-                <p class="text-xs text-muted mt-1">Local Ollama model for email generation</p>
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium mb-2">Ollama Base URL</label>
-                <input type="text" id="ollama-url" 
-                       class="w-full bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent"
-                       value="{{ settings.get('ollama_base_url', 'http://localhost:11434') }}">
-            </div>
-        </form>
-        
-        <div class="mt-4 pt-4 border-t border-border">
-            <button type="button" id="btn-test-ollama"
-                    class="w-full bg-bg-subtle text-gray-300 px-4 py-2 rounded-lg font-medium hover:bg-gray-700/30 transition-colors">
-                Test Connection
-            </button>
+    <div class="card">
+      <h2>Business Hours and Limits</h2>
+      <form data-save="/api/settings/save-safety">
+        <div class="pair">
+          <label>Start<input type="time" name="business_hours_start" value="{{ settings.business_hours_start or '09:00' }}" required></label>
+          <label>End<input type="time" name="business_hours_end" value="{{ settings.business_hours_end or '17:00' }}" required></label>
+          <label>Emails per day<input type="number" name="daily_send_cap" min="0" max="1000" value="{{ settings.daily_send_cap or 50 }}" required></label>
+          <label>Seconds between emails<input type="number" name="send_interval_secs" min="10" value="{{ settings.send_interval_secs or 300 }}" required></label>
         </div>
+        <label class="check"><input type="checkbox" name="warmup_ramp"{{ " checked" if settings.warmup_ramp == "1" }}>Warm-up: start with 10 a day, 5 more every day</label>
+        <button class="btn">Save Safety Controls</button>
+      </form>
     </div>
-    
-    <!-- Save Settings -->
-    <div class="kpi-card">
-        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Save Settings</h2>
-        
-        <button type="submit" form="sender-profile-form"
-                class="w-full bg-accent text-bg py-3 rounded-xl font-medium hover:bg-accent/90 transition-colors">
-            Save Sender Profile
-        </button>
-        
-        <button type="submit" form="safety-controls-form"
-                class="w-full bg-green-600/20 text-green-300 py-3 rounded-xl font-medium hover:bg-green-600/30 transition-colors mt-4">
-            Save Safety Controls
-        </button>
-        
-        <button type="submit" form="ollama-config-form"
-                class="w-full bg-blue-600/20 text-blue-300 py-3 rounded-xl font-medium hover:bg-blue-600/30 transition-colors mt-4">
-            Save Ollama Config
-        </button>
+    <div class="card" id="ollama">
+      <h2>Ollama (optional)</h2>
+      <form data-save="/api/settings/save-ollama">
+        <div class="pair">
+          <label>Model<input type="text" name="ollama_model" value="{{ settings.ollama_model or 'qwen2.5:1.5b' }}" required></label>
+          <label>Address<input type="url" name="ollama_base_url" value="{{ settings.ollama_base_url or 'http://localhost:11434' }}" required></label>
+        </div>
+        <div class="row"><button class="btn">Save Ollama Config</button><button class="btn plain" type="button" id="test-ollama">Test Connection</button></div>
+      </form>
     </div>
-    
+  </div>
 </div>
-
+{% endblock %}
+{% block script %}
 <script>
-document.getElementById('btn-connect-m365').addEventListener('click', function() {
-    // In a real app, this would trigger the M365 session connection
-    // For now, just redirect or show a message
-    if (confirm('This will open Chrome to outlook.office.com/mail/. Continue?')) {
-        // Would call API to start the M365 session
-        alert('M365 session connection initiated. Check the Chrome profile.');
-    }
-});
-
-// Form save handlers
-document.getElementById('sender-profile-form').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const formData = {
-        sender_name: document.getElementById('sender-name').value,
-        sender_email: document.getElementById('sender-email').value,
-        chrome_profile_path: document.getElementById('chrome-profile-path').value,
-    };
-    
-    try {
-        const response = await fetch('/api/settings/save-sender', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(formData)
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            alert('Sender profile saved successfully!');
-            // Refresh settings display
-            loadSettings();
-        } else {
-            alert('Failed to save: ' + (result.error || 'Unknown error'));
-        }
-    } catch (err) {
-        alert('Error: ' + err.message);
-    }
-});
-
-document.getElementById('safety-controls-form').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const formData = {
-        business_hours_start: document.getElementById('business-hours-start').value,
-        business_hours_end: document.getElementById('business-hours-end').value,
-        daily_send_cap: document.getElementById('daily-send-cap').value,
-        send_interval_secs: document.getElementById('send-interval').value,
-        warmup_ramp: document.getElementById('warmup-ramp').checked,
-    };
-    
-    try {
-        const response = await fetch('/api/settings/save-safety', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(formData)
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            alert('Safety controls saved successfully!');
-        } else {
-            alert('Failed to save: ' + (result.error || 'Unknown error'));
-        }
-    } catch (err) {
-        alert('Error: ' + err.message);
-    }
-});
-
-document.getElementById('ollama-config-form').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    
-    const formData = {
-        ollama_model: document.getElementById('ollama-model').value,
-        ollama_base_url: document.getElementById('ollama-url').value,
-    };
-    
-    try {
-        const response = await fetch('/api/settings/save-ollama', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(formData)
-        });
-        
-        const result = await response.json();
-        if (result.success) {
-            alert('Ollama configuration saved successfully!');
-            // Test connection
-            testOllamaConnection();
-        } else {
-            alert('Failed to save: ' + (result.error || 'Unknown error'));
-        }
-    } catch (err) {
-        alert('Error: ' + err.message);
-    }
-});
-
-async function testOllamaConnection() {
-    try {
-        const response = await fetch('/api/settings/test-ollama', {
-            method: 'GET',
-            headers: {'Content-Type': 'application/json'}
-        });
-        
-        const result = await response.json();
-        if (result.online) {
-            document.getElementById('ollama-status').innerHTML = 
-                '<span class="status-pill online">Ollama Online</span>';
-        } else {
-            alert('Ollama not reachable: ' + (result.error || 'Connection failed'));
-        }
-    } catch (err) {
-        alert('Error testing Ollama: ' + err.message);
-    }
-}
-
-// Load settings on page load
-async function loadSettings() {
-    try {
-        const response = await fetch('/api/settings', {
-            method: 'GET',
-            headers: {'Content-Type': 'application/json'}
-        });
-        
-        const settings = await response.json();
-        // Update form fields
-        for (const [key, value] of Object.entries(settings)) {
-            const input = document.querySelector(`[name="${key}"]`) || 
-                          document.getElementById(key) ||
-                          document.querySelector(`input[name="${key}"]`);
-            if (input) {
-                input.value = value || '';
-            }
-        }
-    } catch (err) {
-        console.error('Error loading settings:', err);
-    }
-}
-
-// Initialize
-loadSettings();
+document.querySelectorAll("form[data-save]").forEach((form) => form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, async () => {
+    const data = Object.fromEntries([...form.elements].filter((i) => i.name)
+      .map((i) => [i.name, i.type === "checkbox" ? i.checked : i.type === "number" ? +i.value : i.value]));
+    await api(form.dataset.save, data);
+    if (data.smtp_password) { form.elements.smtp_password.value = ""; form.elements.smtp_password.placeholder = "Saved. Type to replace it"; }
+    toast("Saved.");
+    refreshStatus();
+    if (data.ollama_model) await refreshOllama(true);
+  });
+}));
+$("test-ollama").addEventListener("click", (e) => run(e.target, async () => {
+  const s = await refreshOllama(true);
+  toast(s.online ? "Ollama is online and the model is ready." : s.error, !s.online);
+}));
+$("connect").addEventListener("click", (e) => run(e.target, async () => {
+  await api("/api/settings/connect-m365", {});
+  toast("A browser window opens. Sign in to Outlook there.");
+}));
+$("disconnect").addEventListener("click", (e) => run(e.target, async () => {
+  await api("/api/settings/disconnect-m365", {});
+  e.target.hidden = true;
+  refreshStatus();
+}));
+document.addEventListener("status", ({ detail: s }) => { $("disconnect").hidden = s.mail !== "m365"; });
 </script>
-
 {% endblock %}

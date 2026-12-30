@@ -19,6 +19,7 @@ from app.database import (
 )
 from app.qualification import LeadQualifier
 from app.csv_import import CSVDeduplicator
+from app.email_sequencer import EmailSequencer
 
 
 @pytest.fixture(autouse=True)

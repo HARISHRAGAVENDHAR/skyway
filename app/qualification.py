@@ -3,7 +3,10 @@ Lead Qualification Scoring
 Scores leads 0-100 based on having valid corporate email, phone, website,
 and detected ERP/multi-branch clues.
 """
-from typing import Dict, Any
+import re
+from typing import Any, Dict
+
+COMPANY_CLUE = re.compile(r"\b(?:ltd|limited|inc|corp|corporation|llc|group|branches)\b", re.I)
 
 
 class LeadQualifier:
@@ -28,7 +31,7 @@ class LeadQualifier:
         email: str = '',
         phone: str = '',
         website: str = '',
-    ) -> Dict[str, any]:
+    ) -> Dict[str, Any]:
         """
         Calculate qualification score for a lead.
         
@@ -80,10 +83,8 @@ class LeadQualifier:
         else:
             breakdown['has_website'] = 0
         
-        # Multi-branch clues (Ltd, Inc, Group, Corp)
-        company = company_name.lower() if company_name else ''
-        multi_branch_keywords = ['ltd', 'inc', 'corp', 'llc', 'group', 'private limited']
-        has_multi_branch = any(kw in company for kw in multi_branch_keywords)
+        # Multi-branch clues, as whole words ("inc" is also in "Princess")
+        has_multi_branch = bool(COMPANY_CLUE.search(company_name or ''))
         if has_multi_branch:
             score += cls.WEIGHTS['multi_branch_clue']
             breakdown['multi_branch_clue'] = cls.WEIGHTS['multi_branch_clue']
@@ -120,7 +121,7 @@ class LeadQualifier:
         }
     
     @classmethod
-    def from_lead_dict(cls, lead: Dict[str, any]) -> Dict[str, any]:
+    def from_lead_dict(cls, lead: Dict[str, Any]) -> Dict[str, Any]:
         """Calculate score from a lead dictionary."""
         return cls.calculate_score(
             company_name=lead.get('company_name', ''),

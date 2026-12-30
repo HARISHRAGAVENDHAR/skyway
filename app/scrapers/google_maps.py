@@ -1,135 +1,107 @@
-"""
-Google Maps Scraper using Playwright
-Searches Google Maps for businesses and extracts key contact information.
-"""
-import asyncio
+"""Reads companies from a Google Maps search."""
 import re
-from typing import List, Dict, Optional
-from urllib.parse import urlparse, unquote
+from typing import Callable, Dict
+from urllib.parse import quote_plus
+
+from app.browser import launch
+
+ROBOT_RE = re.compile(r"unusual traffic|not a robot|recaptcha", re.I)
+PLACE = 'a[href*="/maps/place/"]'
 
 
-class GoogleMapsScraper:
-    def __init__(self, headless: bool = True):
-        self.headless = headless
-    
-    async def search(self, query: str, max_results: int = 20) -> List[Dict]:
-        """
-        Search Google Maps for businesses.
-        
-        Args:
-            query: Search query like "Chartered Accountant in Madurai"
-            max_results: Maximum number of results to return
-            
-        Returns:
-            List of lead dictionaries with extracted information
-        """
-        from playwright.async_api import async_playwright
-        
-        results = []
-        
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=self.headless)
-            context = await browser.new_context()
-            page = await context.new_page()
-            
+class MapsUnavailable(Exception):
+    """Google Maps gave no list. The message says why."""
+
+
+def _text(page, selector: str) -> str:
+    found = page.locator(selector)
+    # Icons are private-use characters in front of the text.
+    return re.sub(r"[\ue000-\uf8ff\n]", " ", found.first.inner_text()).strip() if found.count() else ""
+
+
+def _read_panel(page, name: str) -> Dict[str, str]:
+    site = page.locator('a[data-item-id="authority"]')
+    return {
+        "company_name": name,
+        "industry_profession": _text(page, 'button[jsaction*="category"]'),
+        "phone": _text(page, 'button[data-item-id^="phone:"]'),
+        "website": (site.first.get_attribute("href") or "") if site.count() else "",
+        "address": _text(page, 'button[data-item-id="address"]'),
+    }
+
+
+def _panel_shows(page, name: str) -> bool:
+    """Wait until the details belong to this company, so that no phone number lands on the wrong one."""
+    try:
+        page.wait_for_function(
+            "n => [...document.querySelectorAll('h1')].some(h => h.innerText.trim().toLowerCase() === n)",
+            arg=name.strip().lower(), timeout=5000)
+        page.wait_for_timeout(250)
+        return True
+    except Exception:
+        return False
+
+
+def search_google_maps(query: str, max_results: int, on_place: Callable[[Dict[str, str]], None],
+                       should_stop: Callable[[], bool] = lambda: False) -> int:
+    """Call on_place for every company found. Returns how many there were."""
+    from playwright.sync_api import sync_playwright
+
+    count = 0
+    with sync_playwright() as p:
+        browser = launch(p)
+        try:
+            page = browser.new_context(locale="en-IN", viewport={"width": 1280, "height": 900}).new_page()
+            page.route("**/*", lambda r: r.abort() if r.request.resource_type in ("image", "font", "media") else r.continue_())
             try:
-                # Navigate to Google Maps search
-                search_url = f"https://www.google.com/maps/search/{query}"
-                await page.goto(search_url, wait_until="networkidle")
-                await asyncio.sleep(2)  # Let results load
-                
-                # Scroll once to load more results
-                await self._scroll_page(page)
-                
-                # Extract results
-                results = await self._extract_results(page, max_results)
-                
-            finally:
-                await browser.close()
-        
-        return results
-    
-    async def _scroll_page(self, page):
-        """Scroll the page once to load more results."""
-        last_height = await page.evaluate("document.body.scrollHeight")
-        while True:
-            await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-            await asyncio.sleep(1.5)
-            new_height = await page.evaluate("document.body.scrollHeight")
-            if new_height == last_height:
-                break
-            last_height = new_height
-    
-    async def _extract_results(self, page, max_results: int) -> List[Dict]:
-        """Extract business results from the page."""
-        results = []
-        
-        # Wait for result cards to be visible
-        await page.wait_for_selector(".Nv2go.tsmbKF", timeout=10000)
-        
-        # Get all result cards
-        cards = await page.query_selector_all(".Nv2go.tsmbKf")
-        
-        for card in cards[:max_results]:
+                page.goto(f"https://www.google.com/maps/search/{quote_plus(query)}?hl=en",
+                          wait_until="domcontentloaded", timeout=30000)
+            except Exception as exc:
+                raise MapsUnavailable("Google Maps did not open") from exc
+            if "consent." in page.url:
+                page.locator('button[aria-label*="Reject"], button[aria-label*="Accept"]').first.click(timeout=5000)
             try:
-                # Company name
-                name_elem = await card.query_selector(".fontHeadline")
-                company_name = await name_elem.inner_text() if name_elem else None
-                
-                # Industry/Profession (from breadcrumb/summary)
-                industry = None
-                breadcrumb = await card.query_selector(".Io6Yh.fontBodyMedium")
-                if breadcrumb:
-                    industry_text = await breadcrumb.inner_text()
-                    industry = industry_text.strip()
-                
-                # City
-                city = None
-                city_elem = await card.query_selector(".L9m8M .fontBodyMedium")
-                if city_elem:
-                    city_text = await city_elem.inner_text()
-                    city = city_text.strip()
-                
-                # Phone
-                phone = None
-                phone_elem = await card.query_selector(".Io6Yh span[aria-label*='phone']")
-                if not phone_elem:
-                    phone_elem = await card.query_selector(".L9m8M .fontTitle span")
-                if phone_elem:
-                    phone = await phone_elem.inner_text()
-                
-                # Website
-                website = None
-                website_link = await card.query_selector(".lcrR6 a[href^='http']")
-                if website_link:
-                    website = await website_link.get_attribute("href")
-                
-                if company_name:
-                    results.append({
-                        "company_name": company_name.strip(),
-                        "industry_profession": industry,
-                        "city": city,
-                        "phone": phone,
-                        "website": website,
-                    })
-            except Exception:
-                continue
-        
-        return results
-    
-    @staticmethod
-    def clean_website_url(url: str) -> str:
-        """Clean and validate website URL."""
-        if not url:
-            return url
-        # Remove tracking parameters
-        parsed = urlparse(url)
-        clean_url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
-        return clean_url.rstrip("/")
+                page.wait_for_selector(f'div[role="feed"], {PLACE}, h1', timeout=15000)
+            except Exception as exc:
+                robot = ROBOT_RE.search(page.inner_text("body"))
+                raise MapsUnavailable("Google asked for a robot check" if robot else "Google Maps showed no results") from exc
 
+            feed = page.locator('div[role="feed"]')
+            seen, idle = 0, 0
+            while feed.count() and seen < max_results and idle < 3 and not should_stop():
+                feed.first.evaluate("el => el.scrollBy(0, 2500)")
+                page.wait_for_timeout(700)
+                now = page.locator(PLACE).count()
+                idle = idle + 1 if now == seen else 0
+                seen = now
 
-# Convenience function
-async def scrape_google_maps(query: str, max_results: int = 20) -> List[Dict]:
-    """Quick scrape Google Maps for businesses."""
-    scraper = GoogleMapsScraper(headless=True)
-    return await scraper.search(query, max_results)
+            places = page.eval_on_selector_all(
+                PLACE, "els => els.map(e => [e.getAttribute('aria-label') || '', e.href])")
+            if not places and "/maps/place/" in page.url:  # one exact hit opens directly
+                places = [[_text(page, "h1"), page.url]]
+            done = set()
+            for name, href in places:
+                if count >= max_results or should_stop():
+                    break
+                name, key = name.strip(), href.split("?")[0]
+                if not name or key in done:
+                    continue
+                done.add(key)
+                try:
+                    link = page.locator(PLACE).and_(page.get_by_label(name, exact=True))
+                    if link.count():
+                        link.first.click(timeout=4000)
+                    if not _panel_shows(page, name):
+                        page.goto(href, wait_until="domcontentloaded", timeout=20000)
+                        if not _panel_shows(page, name):
+                            continue
+                    place = _read_panel(page, name)
+                except Exception:
+                    continue  # one unreadable entry must not end the search
+                count += 1
+                on_place(place)
+        finally:
+            browser.close()
+    if not count and not should_stop():
+        raise MapsUnavailable("Google Maps showed no results")
+    return count
