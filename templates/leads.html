@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+
+{% block title %}Leads{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto">
+    
+    <!-- Filters and Actions -->
+    <div class="kpi-card mb-6">
+        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4 flex items-center justify-between">
+            Prospects
+            <span class="text-sm text-muted select-all-text">Select All</span>
+        </h2>
+        
+        <div class="flex flex-col sm:flex-row gap-2 mb-4">
+            <select id="lead-status-filter" class="flex-1 bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent">
+                <option value="all">All Statuses</option>
+                <option value="new">New</option>
+                <option value="sequenced">Sequenced</option>
+                <option value="contacted">Contacted</option>
+            </select>
+            
+            <select id="lead-score-filter" class="flex-1 bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent">
+                <option value="all">All Scores</option>
+                <option value="50+">Score 50+</option>
+                <option value="75+">Score 75+</option>
+            </select>
+            
+            <button id="refresh-leads-btn"
+                    class="bg-accent text-bg px-4 py-2 rounded-lg font-medium hover:bg-accent/90 transition-colors">
+                Refresh
+            </button>
+        </div>
+        
+        <!-- Bulk Actions -->
+        <div class="flex gap-2 mb-4 hidden" id="bulk-actions">
+            <button id="btn-stop-followups"
+                    class="flex-1 bg-gray-600/30 text-gray-300 px-4 py-2 rounded-lg font-medium hover:bg-gray-600/40 transition-colors">
+                Stop Follow-ups
+            </button>
+            <button id="btn-reset-seq"
+                    class="flex-1 bg-gray-600/30 text-gray-300 px-4 py-2 rounded-lg font-medium hover:bg-gray-600/40 transition-colors">
+                Reset Sequence
+            </button>
+        </div>
+    </div>
+    
+    <!-- Leads Table -->
+    <div class="kpi-card">
+        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Prospects Table</h2>
+        
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead>
+                    <tr class="border-b border-border text-muted text-xs uppercase">
+                        <th class="py-3 select-cell">✓</th>
+                        <th class="py-3 company-name">Company</th>
+                        <th class="py-3 industry">Industry</th>
+                        <th class="py-3 city">City</th>
+                        <th class="py-3 score">Score</th>
+                        <th class="py-3 status">Status</th>
+                        <th class="py-3 actions">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="leads-table">
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-12">No leads loaded. Use 'Find Leads' to import prospects.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Detail Pane (right side on desktop) -->
+    <div class="hidden sm:block md:w-80 lg:w-96">
+        <div class="kpi-card p-6">
+            <h3 class="font-medium text-lg mb-3">Prospect Detail</h3>
+            <div id="detail-company" class="mb-4 text-muted">Select a prospect</h3>
+            <p class="text-sm text-muted mb-2" id="detail-email"></p>
+            <p class="text-sm text-muted mb-2" id="detail-phone"></p>
+            <p class="text-sm text-muted mb-2" id="detail-website"></p>
+            <hr class="my-4 border-border">
+            <h4 class="text-sm font-medium mb-2">Email Timeline</h4>
+            <div id="email-timeline" class="text-xs text-muted h-48 overflow-y-auto">
+                No emails sent yet
+            </div>
+            <hr class="my-4 border-border">
+            
+            <div class="mt-4">
+                <button id="btn-sequence-btn"
+                        class="w-full bg-accent text-bg py-2 rounded-lg font-medium hover:bg-accent/90 transition-colors">
+                    Generate Email Sequence
+                </button>
+                <button id="btn-send-email"
+                        class="w-full bg-green-600/20 text-green-300 py-2 rounded-lg font-medium hover:bg-green-600/30 transition-colors mt-2 hidden">
+                    Send Email
+                </button>
+            </div>
+        </div>
+    </div>
+    
+</div>
+
+<script>
+document.getElementById('lead-status-filter').addEventListener('change', loadLeads);
+document.getElementById('lead-score-filter').addEventListener('change', loadLeads);
+document.getElementById('refresh-leads-btn').addEventListener('click', loadLeads);
+
+async function loadLeads() {
+    const status = document.getElementById('lead-status-filter').value;
+    const score = document.getElementById('lead-score-filter').value;
+    
+    try {
+        const response = await fetch(`/api/leads?status=${status}&min_score=${score}`, {
+            method: 'GET',
+            headers: {'Content-Type': 'application/json'}
+        });
+        
+        const leads = await response.json();
+        renderLeadsTable(leads);
+    } catch (err) {
+        console.error('Error loading leads:', err);
+    }
+}
+
+function renderLeadsTable(leads) {
+    const tbody = document.getElementById('leads-table');
+    
+    if (!leads || leads.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-12">No leads found</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = leads.map((lead, idx) => `
+        <tr class="table-row cursor-pointer" data-lead-id="${lead.id}" onclick="showDetail(${lead.id})">
+            <td class="py-3 select-cell">
+                <input type="checkbox" class="select-lead" value="${lead.id}" />
+            </td>
+            <td class="py-3 company-name font-medium">${lead.company_name || '-'}</td>
+            <td class="py-3 industry">${lead.industry_profession || '-'}</td>
+            <td class="py-3 city">${lead.city || '-'}</td>
+            <td class="py-3 score">
+                <span class="text-xs px-2 rounded bg-bg-subtle">${lead.qualification_score || 0}</span>
+            </td>
+            <td class="py-3 status">
+                <span class="badge ${lead.status || 'new'
+                    .toLowerCase().replace(' ', '-')
+                    .replace('/', '-')}">${lead.status || 'New'}</span>
+            </td>
+            <td class="py-3 actions">
+                <button class="text-xs text-accent hover:underline">View</button>
+                <button class="text-xs text-gray-400 ml-1">Skip</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function showDetail(leadId) {
+    // Hide all detail views
+    document.querySelectorAll('.detail-section').forEach(s => s.classList.add('hidden'));
+    
+    // Show loading state
+    const detailCompany = document.getElementById('detail-company');
+    detailCompany.textContent = 'Loading...';
+    
+    fetch(`/api/leads/${leadId}`, {
+        method: 'GET',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(res => res.json())
+    .then(lead => {
+        document.getElementById('detail-company').textContent = lead.company_name || 'N/A';
+        document.getElementById('detail-email').textContent = lead.email || 'No email';
+        document.getElementById('detail-phone').textContent = lead.phone || 'No phone';
+        document.getElementById('detail-website').textContent = lead.website || 'No website';
+        
+        // Show email timeline
+        const timelineDiv = document.getElementById('email-timeline');
+        timelineDiv.innerHTML = lead.email_timeline_html || 'No email history';
+        
+        // Show/hide action buttons based on lead status
+        const sendBtn = document.getElementById('btn-send-email');
+        const seqBtn = document.getElementById('btn-sequence-btn');
+        
+        if (lead.status === 'new' || lead.status === 'sequenced') {
+            seqBtn.classList.remove('hidden');
+            sendBtn.classList.add('hidden');
+        } else {
+            seqBtn.classList.add('hidden');
+            sendBtn.classList.remove('hidden');
+        }
+        
+        // Scroll to detail pane
+        document.querySelector('.detail-section').classList.remove('hidden');
+    })
+    .catch(err => console.error('Error loading lead detail:', err));
+}
+
+// Select all checkbox
+document.querySelector('.select-all-text').addEventListener('click', function() {
+    const checkboxes = document.querySelectorAll('.select-lead');
+    const isChecked = checkboxes.length > 0 && !checkboxes[0].checked;
+    checkboxes.forEach(cb => cb.checked = isChecked);
+});
+</script>
+
+{% endblock %}

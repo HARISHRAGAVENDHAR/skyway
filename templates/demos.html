@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Demos{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto">
+    
+    <!-- Demo Calendar Overview -->
+    <div class="kpi-card mb-6">
+        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Demo Calendar</h2>
+        
+        <div class="grid grid-cols-2 gap-4 mb-4">
+            <div>
+                <p class="text-muted text-xs uppercase tracking-wider">Total Demos</p>
+                <p class="text-2xl font-bold" id="demo-total">0</p>
+            </div>
+            <div>
+                <p class="text-muted text-xs uppercase tracking-wider">Today</p>
+                <p class="text-2xl font-bold text-accent" id="demo-today">0</p>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Demo List -->
+    <div class="kpi-card">
+        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Scheduled Demos</h2>
+        
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead>
+                    <tr class="border-b border-border text-muted text-xs uppercase">
+                        <th class="py-3">Date/Time</th>
+                        <th class="py-3">Prospect</th>
+                        <th class="py-3">Email</th>
+                        <th class="py-3">Duration</th>
+                        <th class="py-3 status">Status</th>
+                        <th class="py-3 actions">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="demos-table">
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-8">No demos scheduled</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Generate Demo .ics -->
+    <div class="kpi-card mt-6">
+        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Generate Demo Invite</h2>
+        
+        <form id="demo-gen-form" class="space-y-3">
+            <div>
+                <label class="block text-sm font-medium mb-2">Prospect</label>
+                <select id="demo-prospect-select" class="bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent">
+                    <option value="">Select Prospect</option>
+                </select>
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium mb-2">Duration (minutes)</label>
+                <select id="demo-duration" class="bg-card border border-border rounded-lg px-3 py-2 focus:outline-none focus:border-accent">
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="60">60 minutes</option>
+                </select>
+            </div>
+            
+            <button type="submit"
+                    class="w-full bg-accent text-bg py-3 rounded-xl font-medium hover:bg-accent/90 transition-colors">
+                Generate .ics Invite
+            </button>
+        </form>
+        
+        <p class="text-xs text-muted mt-2">15-minute and 30-minute demo slots with 24h/2h reminders</p>
+    </div>
+    
+</div>
+
+<script>
+document.getElementById('demo-gen-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const prospectId = document.getElementById('demo-prospect-select').value;
+    const duration = document.getElementById('demo-duration').value;
+    
+    if (!prospectId) {
+        alert('Please select a prospect');
+        return;
+    }
+    
+    const button = this.querySelector('button');
+    const originalText = button.textContent;
+    button.textContent = 'Generating...';
+    button.disabled = true;
+    
+    try {
+        const response = await fetch('/api/demos/generate-ics', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({prospect_id: parseInt(prospectId), duration_minutes: parseInt(duration)})
+        });
+        
+        const result = await response.json();
+        
+        if (result.success && result.ics_content) {
+            // Create download link
+            const blob = new Blob([result.ics_content], {type: 'text/calendar'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `demo_invite_${result.prospect_name}.ics`;
+            a.click();
+            URL.revokeObjectURL(url);
+        } else {
+            alert('Failed to generate: ' + (result.error || 'Unknown error'));
+        }
+    } catch (err) {
+        alert('Error: ' + err.message);
+    } finally {
+        button.textContent = originalText;
+        button.disabled = false;
+    }
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Populate prospect selector
+    fetch('/api/leads?status=contacted')
+        .then(res => res.json())
+        .then(leads => {
+            const select = document.getElementById('demo-prospect-select');
+            select.innerHTML = '<option value="">Select Prospect</option>';
+            leads.forEach(lead => {
+                const option = document.createElement('option');
+                option.value = lead.id;
+                option.textContent = `${lead.company_name} (${lead.email || 'no email'})`;
+                select.appendChild(option);
+            });
+        });
+});
+</script>
+
+{% endblock %}

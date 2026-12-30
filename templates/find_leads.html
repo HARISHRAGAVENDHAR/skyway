@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block title %}Find Leads{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto">
+    
+    <!-- Search Form -->
+    <div class="kpi-card mb-6">
+        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Find Leads by Search</h2>
+        
+        <form id="lead-search-form" class="space-y-4">
+            <div>
+                <label class="block text-sm font-medium mb-2">Search Query</label>
+                <input type="text" id="search-query" 
+                       class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent"
+                       placeholder="e.g. Chartered Accountant in Madurai"
+                       required>
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium mb-2">Max Results</label>
+                <select id="max-results" class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent">
+                    <option value="10">10</option>
+                    <option value="25" selected>25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
+            
+            <button type="submit" 
+                    class="w-full bg-accent text-bg py-3 rounded-xl font-medium hover:bg-accent/90 transition-colors">
+                Queue Search
+            </button>
+        </form>
+    </div>
+    
+    <!-- CSV Import Section -->
+    <div class="kpi-card">
+        <h2 class="font-medium text-lg pb-3 border-b border-border mb-4">Import Leads from CSV</h2>
+        
+        <form id="csv-import-form" class="space-y-3">
+            <div>
+                <label class="block text-sm font-medium mb-2">CSV File</label>
+                <input type="file" id="csv-file" accept=".csv" 
+                       class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent">
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium mb-2">Deduplicate By</label>
+                <select id="dedup-method" class="w-full bg-card border border-border rounded-xl px-4 py-3 focus:outline-none focus:border-accent">
+                    <option value="email">By Email Address</option>
+                    <option value="company_city" selected>By Company + City</option>
+                </select>
+            </div>
+            
+            <button type="submit" 
+                    class="w-full bg-accent text-bg py-3 rounded-xl font-medium hover:bg-accent/90 transition-colors">
+                Import & Dedup
+            </button>
+        </form>
+        
+        <p class="text-xs text-muted mt-2">CSV columns: company_name, industry_profession, city, email, phone, website</p>
+    </div>
+    
+</div>
+
+<h2 class="font-medium text-lg mt-6">Queued Searches</h2>
+<div class="overflow-x-auto mt-4">
+    <table class="w-full bg-card rounded-xl border-border">
+        <thead>
+            <tr class="border-b border-border text-muted text-xs uppercase">
+                <th class="py-3">Query</th>
+                <th class="py-3">Max Results</th>
+                <th class="py-3">Status</th>
+                <th class="py-3">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="queued-searches">
+            <tr>
+                <td colspan="4" class="text-center text-muted py-8">No queued searches yet</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<script>
+document.getElementById('lead-search-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const query = document.getElementById('search-query').value;
+    const maxResults = document.getElementById('max-results').value;
+    
+    // Show loading state
+    const button = this.querySelector('button');
+    const originalText = button.textContent;
+    button.textContent = 'Searching...';
+    button.disabled = true;
+    
+    try {
+        const response = await fetch(`/api/leads/search?query=${encodeURIComponent(query)}&max_results=${maxResults}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            // Add to queued searches list
+            const tbody = document.getElementById('queued-searches');
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td class="py-3">${result.query}</td>
+                <td class="py-3">${result.max_results}</td>
+                <td class="py-3"><span class="badge badge-queued">${result.status}</span></td>
+                <td class="py-3">
+                    <button class="text-sm text-accent hover:underline">View</button>
+                    <button class="text-sm text-gray-400 ml-1">Skip</button>
+                </td>
+            `;
+            tbody.insertBefore(row, tbody.firstChild);
+            
+            // Reset form
+            document.getElementById('lead-search-form').reset();
+        } else {
+            alert('Search failed: ' + (result.error || 'Unknown error'));
+        }
+    } catch (err) {
+        alert('Error: ' + err.message);
+    } finally {
+        button.textContent = originalText;
+        button.disabled = false;
+    }
+});
+</script>
+
+{% endblock %}

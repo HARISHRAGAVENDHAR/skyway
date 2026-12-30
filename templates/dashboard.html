@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+    
+    <!-- KPI Cards -->
+    <div class="kpi-card">
+        <div class="flex items-start justify-between">
+            <div>
+                <p class="text-muted text-xs uppercase tracking-wider">Total Prospects</p>
+                <p class="text-3xl font-bold" id="total-prospects">0</p>
+            </div>
+            <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+            </svg>
+        </div>
+    </div>
+    
+    <div class="kpi-card">
+        <div class="flex items-start justify-between">
+            <div>
+                <p class="text-muted text-xs uppercase tracking-wider">Sent Today</p>
+                <p class="text-3xl font-bold" id="sent-today">0</p>
+            </div>
+            <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.8a2 2 0 012 2v.8l5-5a2 2 0 010 3.2h-.8l-5 5a2 2 0 0-1-1.2v-.8a2 2 0 012-2zm0 0v.8a2 2 0 012 2v.8l-5 5a2 2 0 010 3.2h.8l5-5a2 2 0 010-3.2h-.8l-5-5a2 2 0 01-2-2zm0-10v.8a2 2 0 012 2v.8l5 5a2 2 0 010 3.2h.8l-5-5a2 2 0 010-3.2h-.8l5-5a2 2 0 01-2-2z"/>
+            </svg>
+        </div>
+    </div>
+    
+    <div class="kpi-card">
+        <div class="flex items-start justify-between">
+            <div>
+                <p class="text-muted text-xs uppercase tracking-wider">Hot Replies</p>
+                <p class="text-3xl font-bold" id="hot-replies">0</p>
+            </div>
+            <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l13 1-1 13-13 1 1-13z"/>
+            </svg>
+        </div>
+    </div>
+    
+    <div class="kpi-card">
+        <div class="flex items-start justify-between">
+            <div>
+                <p class="text-muted text-xs uppercase tracking-wider">Scheduled Demos</p>
+                <p class="text-3xl font-bold" id="scheduled-demos">0</p>
+            </div>
+            <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.25 9.75l6.75-3.75L21 12l-5.75 2.25L8.25 9.75zM21 12l-5.75 2.25L8.25 15L21 12z"/>
+            </svg>
+        </div>
+    </div>
+    
+</div>
+
+<!-- Recent Activity Feed -->
+<div class="kpi-card mt-6">
+    <h2 class="font-medium text-lg mb-4">Recent Activity</h2>
+    <div class="space-y-3" id="recent-activity">
+        <p class="text-muted text-sm">No activity yet. Start by finding leads.</p>
+    </div>
+</div>
+
+{% endblock %}
