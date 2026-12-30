@@ -152,7 +152,7 @@ def test_strangers_are_ignored(outbox):
 
 
 def test_search_saves_leads_and_falls_back(monkeypatch):
-    place = {"company_name": "City Hospital", "website": "https://city.in", "phone": "1", "address": "", "industry_profession": ""}
+    place = {"company_name": "City Hospital | Best in Karur", "website": "https://city.in", "phone": "1", "address": "", "industry_profession": ""}
     monkeypatch.setattr(ap, "crawl_website", lambda url: {"email": "care@city.in", "contact_name": "", "tech_stack": "Tally"})
 
     def blocked(*_):
@@ -170,7 +170,7 @@ def test_search_saves_leads_and_falls_back(monkeypatch):
     assert (search["status"], search["found"], search["added"]) == ("completed", 2, 1)
     assert "OpenStreetMap" in search["note"]
     found = store.get_leads()[0]
-    assert (found["email"], found["city"], found["source"]) == ("care@city.in", "Karur", "openstreetmap")
+    assert (found["company_name"], found["email"], found["city"], found["source"]) == ("City Hospital", "care@city.in", "Karur", "openstreetmap")
 
 
 def test_csv_import_through_the_page(client):

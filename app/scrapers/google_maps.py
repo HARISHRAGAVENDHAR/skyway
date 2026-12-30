@@ -88,13 +88,10 @@ def search_google_maps(query: str, max_results: int, on_place: Callable[[Dict[st
                     continue
                 done.add(key)
                 try:
-                    link = page.locator(PLACE).and_(page.get_by_label(name, exact=True))
-                    if link.count():
-                        link.first.click(timeout=4000)
-                    if not _panel_shows(page, name):
+                    if href != page.url:
                         page.goto(href, wait_until="domcontentloaded", timeout=20000)
-                        if not _panel_shows(page, name):
-                            continue
+                    if not _panel_shows(page, name):
+                        continue
                     place = _read_panel(page, name)
                 except Exception:
                     continue  # one unreadable entry must not end the search

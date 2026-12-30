@@ -112,6 +112,8 @@ class Autopilot:
 
         def enrich_and_save(place: Dict[str, str], source: str):
             place = dict(place, source=source)
+            # "Apollo Hospitals | Best Hospital in Madurai": the advertising part must not get into emails.
+            place["company_name"] = place["company_name"].split("|")[0].strip() or place["company_name"]
             address = [p.strip() for p in place.pop("address", "").split(",")]
             place["city"] = city.split(",")[0].strip().title() or (address[-2] if len(address) > 2 else "")
             if store.find_duplicate(place["company_name"], place["city"]):
