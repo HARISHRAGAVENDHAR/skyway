@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<div class="grid">
+  {% for id, label in [("total_prospects", "Total prospects"), ("sent_today", "Sent today"), ("hot_replies", "Hot replies"), ("scheduled_demos", "Scheduled demos")] %}
+  <div class="card"><p class="label">{{ label }}</p><div class="number" id="{{ id }}">–</div></div>
+  {% endfor %}
+</div>
+<div class="card">
+  <h2>Autopilot</h2>
+  <p id="autopilot-text" class="muted"></p>
+</div>
+<div class="card">
+  <h2>Recent activity</h2>
+  <ul class="feed" id="activity"></ul>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+document.addEventListener("status", ({ detail: s }) => {
+  for (const id of ["total_prospects", "sent_today", "hot_replies", "scheduled_demos"]) $(id).textContent = s[id];
+  $("autopilot-text").textContent = !s.autopilot
+    ? "Off. Turn it on with the button at the top. It then writes to every new lead with an email address, sends the follow-ups and stops when someone answers."
+    : s.alert ? "On, but it waits until the problem above is solved." : s.waiting ? `On. ${s.waiting}.` : "On and working.";
+});
+every(5000, async () => {
+  const items = await api("/api/activity");
+  show($("activity"), items.map((a) => `<li><time>${esc(when(a.created_at))}</time><span${a.kind === "problem" ? ' class="bad"' : ""}>${esc(a.message)}</span></li>`).join("")
+    || '<li class="muted">No activity yet. Start with Find Leads.</li>');
+});
+</script>
+{% endblock %}

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}B2B Sales Autopilot{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --bg-subtle: #12121a;
+            --fg: #e8e8f0;
+            --muted: #6b6b80;
+            --accent: #00d4aa;
+            --accent-dim: rgba(0, 212, 170, 0.15);
+            --card: #1a1a24;
+            --border: #2a2a3a;
+            --danger: #ff4757;
+            --warning: #ffa502;
+        }
+        
+        * {
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--fg);
+            margin: 0;
+            min-height: 100vh;
+        }
+        
+        .bg-pattern {
+            background-image: 
+                linear-gradient(var(--bg) 1px, transparent 1px),
+                linear-gradient(90deg, var(--bg) 1px, transparent 1px);
+            background-size: 60px 60px;
+            opacity: 0.3;
+        }
+        
+        .nav-tab {
+            @apply relative px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200;
+            color: var(--muted);
+        }
+        
+        .nav-tab.active {
+            @apply text-white bg-accent-dim;
+        }
+        
+        .nav-tab.active::before {
+            @apply absolute -bottom-1 -left-1/2 w-0 h-0.5 bg-accent content-'' ease-out duration-300 transform-scale-x-110;
+        }
+        
+        .status-pill {
+            @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+        }
+        
+        .status-pill.online {
+            @apply bg-accent text-bg bg-green-100/20;
+        }
+        
+        .status-pill.offline {
+            @apply bg-gray-800/30 text-gray-400;
+        }
+        
+        .kpi-card {
+            @apply bg-card rounded-xl border border-border p-6 transition-all duration-300 hover:shadow-lg;
+        }
+        
+        .table-row {
+            @apply bg-card rounded-xl border-b border-border hover:bg-card/80 transition-colors;
+        }
+        
+        .badge {
+            @apply inline-flex items-center px-2.5 py-0.5 rounded-2 text-xs font-medium;
+        }
+        
+        .badge-queued {
+            @apply bg-blue-500/20 text-blue-400;
+        }
+        
+        .badge-running {
+            @apply bg-amber-500/20 text-amber-300;
+        }
+        
+        .badge-completed {
+            @apply bg-green-500/20 text-green-300;
+        }
+        
+        .badge-paused {
+            @apply bg-gray-500/20 text-gray-300;
+        }
+        
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                transition: none !important;
+                animation: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-pattern min-h-screen">
+    
+    <!-- Top Bar -->
+    <header class="bg-bg-subtle border-b border-border sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex items-center justify-between px-6 py-3">
+            <!-- Title -->
+            <div class="flex items-center gap-3">
+                <svg class="w-6 h-6 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+                <span class="text-lg font-semibold">B2B Sales Autopilot</span>
+            </div>
+            
+            <!-- Status Pills -->
+            <div class="flex items-center gap-4">
+                <div class="status-pill" id="autopilot-status">
+                    <span class="bg-gray-800/30 text-gray-300">Autopilot OFF</span>
+                </div>
+                <div class="status-pill" id="m365-status">
+                    <span class="bg-gray-800/30 text-gray-300">M365 Disconnected</span>
+                </div>
+                <div class="status-pill" id="ollama-status">
+                    <span class="bg-gray-800/30 text-gray-300">Ollama Offline</span>
+                </div>
+                <div class="status-pill" id="sent-status">
+                    <span class="bg-gray-800/30 text-gray-300">Sent 0/50</span>
+                </div>
+            </div>
+        </div>
+    </header>
+    
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto p-6 pb-12">
+        {% block content %}{% endblock %}
+    </main>
+    
+    <!-- Footer/Bottom Bar -->
+    <footer class="bg-bg-subtle border-t border-border sticky bottom-0 px-6 py-4 text-sm text-muted">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <span>B2B Sales Autopilot v0.1.0</span>
+            <span>Local-first • SQLite WAL • Ollama qwen2.5:1.5b</span>
+        </div>
+    </footer>
+    
+    <script>
+        // Initialize tab navigation
+        document.addEventListener('DOMContentLoaded', function() {
+            const navTabs = document.querySelectorAll('.nav-tab');
+            
+            navTabs.forEach(tab => {
+                tab.addEventListener('click', function() {
+                    // Remove active class from all tabs
+                    navTabs.forEach(t => t.classList.remove('active'));
+                    // Add active class to clicked tab
+                    this.classList.add('active');
+                    
+                    // Hide all content sections, show the selected one
+                    const sectionId = this.dataset.section;
+                    document.querySelectorAll('.content-section').forEach(section => {
+                        section.classList.add('hidden');
+                    });
+                    const targetSection = document.getElementById(sectionId);
+                    if (targetSection) {
+                        targetSection.classList.remove('hidden');
+                    }
+                });
+            });
+            
+            // Activate first tab by default
+            if (navTabs.length > 0) {
+                navTabs[0].click();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<div class="grid two">
+  <div class="card">
+    <h2>Sender Profile</h2>
+    <form data-save="/api/settings/save-sender">
+      <label>Your name<input type="text" name="sender_name" value="{{ settings.sender_name }}" required></label>
+      <label>Your company<input type="text" name="sender_company" value="{{ settings.sender_company }}"></label>
+      <label>Your email<input type="email" name="sender_email" value="{{ settings.sender_email }}"></label>
+      <h3>SMTP (Gmail, Zoho and others)</h3>
+      <div class="pair">
+        <label>SMTP server<input type="text" name="smtp_host" value="{{ settings.smtp_host }}" placeholder="smtp.gmail.com"></label>
+        <label>Port<input type="number" name="smtp_port" value="{{ settings.smtp_port or 587 }}"></label>
+      </div>
+      <label>SMTP password<input type="password" name="smtp_password" autocomplete="new-password" placeholder="{{ 'Saved. Type to replace it' if settings.has_password }}">
+        <small>Gmail needs an app password. It is stored in the database on this computer.</small></label>
+      <label>IMAP server for replies<input type="text" name="imap_host" value="{{ settings.imap_host }}" placeholder="imap.gmail.com">
+        <small>With it, follow-ups stop by themselves when someone answers.</small></label>
+      <label>Browser profile folder for Microsoft 365<input type="text" name="chrome_profile_path" value="{{ settings.chrome_profile_path }}" placeholder="Leave empty to use Skyway's own folder">
+        <small>Do not choose the folder that your normal Chrome uses.</small></label>
+      <button class="btn">Save Sender Profile</button>
+    </form>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h2>Microsoft 365</h2>
+      <p class="small muted">Opens a browser window with Outlook. Sign in once; the window closes when your inbox appears. Skyway then sends through Outlook instead of SMTP.</p>
+      <div class="row"><button class="btn" id="connect">Connect M365 Session</button>
+      <button class="btn plain" id="disconnect"{{ "" if settings.m365_connected == "1" else " hidden" }}>Use SMTP instead</button></div>
+    </div>
+    <div class="card">
+      <h2>Business Hours and Limits</h2>
+      <form data-save="/api/settings/save-safety">
+        <div class="pair">
+          <label>Start<input type="time" name="business_hours_start" value="{{ settings.business_hours_start or '09:00' }}" required></label>
+          <label>End<input type="time" name="business_hours_end" value="{{ settings.business_hours_end or '17:00' }}" required></label>
+          <label>Emails per day<input type="number" name="daily_send_cap" min="0" max="1000" value="{{ settings.daily_send_cap or 50 }}" required></label>
+          <label>Seconds between emails<input type="number" name="send_interval_secs" min="10" value="{{ settings.send_interval_secs or 300 }}" required></label>
+        </div>
+        <label class="check"><input type="checkbox" name="warmup_ramp"{{ " checked" if settings.warmup_ramp == "1" }}>Warm-up: start with 10 a day, 5 more every day</label>
+        <button class="btn">Save Safety Controls</button>
+      </form>
+    </div>
+    <div class="card" id="ollama">
+      <h2>Ollama (optional)</h2>
+      <form data-save="/api/settings/save-ollama">
+        <div class="pair">
+          <label>Model<input type="text" name="ollama_model" value="{{ settings.ollama_model or 'qwen2.5:1.5b' }}" required></label>
+          <label>Address<input type="url" name="ollama_base_url" value="{{ settings.ollama_base_url or 'http://localhost:11434' }}" required></label>
+        </div>
+        <div class="row"><button class="btn">Save Ollama Config</button><button class="btn plain" type="button" id="test-ollama">Test Connection</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+document.querySelectorAll("form[data-save]").forEach((form) => form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  run(e.submitter, async () => {
+    const data = Object.fromEntries([...form.elements].filter((i) => i.name)
+      .map((i) => [i.name, i.type === "checkbox" ? i.checked : i.type === "number" ? +i.value : i.value]));
+    await api(form.dataset.save, data);
+    if (data.smtp_password) { form.elements.smtp_password.value = ""; form.elements.smtp_password.placeholder = "Saved. Type to replace it"; }
+    toast("Saved.");
+    refreshStatus();
+    if (data.ollama_model) await refreshOllama(true);
+  });
+}));
+$("test-ollama").addEventListener("click", (e) => run(e.target, async () => {
+  const s = await refreshOllama(true);
+  toast(s.online ? "Ollama is online and the model is ready." : s.error, !s.online);
+}));
+$("connect").addEventListener("click", (e) => run(e.target, async () => {
+  await api("/api/settings/connect-m365", {});
+  toast("A browser window opens. Sign in to Outlook there.");
+}));
+$("disconnect").addEventListener("click", (e) => run(e.target, async () => {
+  await api("/api/settings/disconnect-m365", {});
+  e.target.hidden = true;
+  refreshStatus();
+}));
+document.addEventListener("status", ({ detail: s }) => { $("disconnect").hidden = s.mail !== "m365"; });
+</script>
+{% endblock %}
