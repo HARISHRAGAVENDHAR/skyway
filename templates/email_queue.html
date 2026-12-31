@@ -8,6 +8,7 @@
   {% endfor %}
 </div>
 <div class="card">
+  <button class="btn plain" id="refresh-queue">Refresh</button>
   <h2>Emails</h2>
   <div class="scroll"><table>
     <thead><tr><th>Lead</th><th>Step</th><th>Email</th><th>Time</th><th>Status</th><th>Actions</th></tr></thead>
@@ -37,8 +38,7 @@ const load = every(5000, async () => {
       ${m.error ? `<div class="small bad">${esc(m.error)}</div>` : ""}</td>
     <td class="tight">${esc(when(m.sent_at || m.scheduled_at))}</td><td>${badge(m.status)}</td>
     <td class="tight">${m.status === "failed" ? `<button class="link" data-id="${m.id}" data-act="retry">Retry</button>` : ""}
-      ${["queued", "failed"].includes(m.status) ? `<button class="link" data-id="${m.id}" data-act="mark-sent">Mark Sent</button>` : ""}</td></tr>`).join("")
-    || '<tr><td colspan="6" class="empty">No emails yet. Open a lead and generate its sequence, or turn the autopilot on.</td></tr>');
+      ${["queued", "failed"].includes(m.status) ? `<button class="link" data-id="${m.id}" data-act="mark-sent">Mark Sent</button>` : ""}</td></tr>`).join("");
   document.querySelectorAll("details[data-id]").forEach((d) => { if (open.has(d.dataset.id)) d.open = true; });
 });
 $("rows").addEventListener("toggle", (e) => { if (e.target.open) open.add(e.target.dataset.id); else if (e.target.isConnected) open.delete(e.target.dataset.id); }, true);
@@ -56,6 +56,9 @@ $("manual").addEventListener("submit", (e) => {
   run(e.submitter, async () => {
     try { await api("/api/email/send-manual", { lead_id: +$("lead").value, step: +$("step").value }); toast("Email sent."); } finally { await load(); }
   });
+});
+$("refresh-queue").addEventListener("click", (e) => run(e.target, async () => {
+  await api("/api/email/queue", {});
 });
 </script>
 {% endblock %}
