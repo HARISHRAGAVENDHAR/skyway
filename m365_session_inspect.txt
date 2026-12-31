@@ -1,0 +1,96 @@
+ 167: class M365Session:
+ 168:     """A browser profile in which the user signed in to Outlook once. No administrator rights are needed."""
+ 169: 
+ 170:     lock = threading.Lock()  # a profile can be open only once
+ 171: 
+ 172:     def __init__(self, settings: Dict[str, str]):
+ 173:         self.profile = profile_dir(settings)
+ 174: 
+ 175:     def connect_in_background(self) -> str:
+ 176:         """Open Outlook in a visible window for the login. Returns a problem, or ''."""
+ 177:         if not self.lock.acquire(blocking=False):
+ 178:             return "The Outlook browser is busy. Try again in a minute."
+ 179:         threading.Thread(target=self._login, daemon=True, name="m365-login").start()
+ 180:         return ""
+ 181: 
+ 182:     def _login(self):
+ 183:         from playwright.sync_api import sync_playwright
+ 184:         try:
+ 185:             os.makedirs(self.profile, exist_ok=True)
+ 186:             with sync_playwright() as p:
+ 187:                 context = launch(p, self.profile, headless=False)
+ 188:                 page = context.pages[0] if context.pages else context.new_page()
+ 189:                 page.goto(OUTLOOK, wait_until="domcontentloaded", timeout=60000)
+ 190:                 # The mailbox shows a list of folders; the login pages and the advertising page do not.
+ 191:                 page.wait_for_selector('[role="tree"], [role="option"]', timeout=600000)
+ 192:                 page.wait_for_timeout(3000)
+ 193:                 context.close()
+ 194:             store.set_settings({"m365_connected": "1"})
+ 195:             store.log_activity("mail", "Microsoft 365 is connected")
+ 196:         except Exception as exc:
+ 197:             store.log_activity("problem", f"Microsoft 365 was not connected: {short(exc)}")
+ 198:         finally:
+ 199:             self.lock.release()
+ 200: 
+ 201:     def _open(self, playwright, url: str):
+ 202:         context = launch(playwright, self.profile)
+ 203:         try:
+ 204:             page = context.pages[0] if context.pages else context.new_page()
+ 205:             page.goto(url, wait_until="domcontentloaded", timeout=60000)
+ 206:             page.wait_for_timeout(3000)
+ 207:             if any(h in page.url for h in LOGIN_HOSTS):
+ 208:                 store.set_settings({"m365_connected": "0"})
+ 209:                 raise MailUnavailable("The Microsoft 365 login has expired. Connect it again under Settings.")
+ 210:             return context, page
+ 211:         except BaseException:
+ 212:             context.close()
+ 213:             raise
+ 214: 
+ 215:     def send(self, to: str, subject: str, body: str):
+ 216:         from playwright.sync_api import sync_playwright
+ 217:         url = f"{OUTLOOK}deeplink/compose?to={quote(to)}&subject={quote(subject)}&body={quote(body)}"
+ 218:         clicked = False
+ 219:         with self.lock:
+ 220:             try:
+ 221:                 with sync_playwright() as p:
+ 222:                     context, page = self._open(p, url)
+ 223:                     try:
+ 224:                         button = page.locator('button[aria-label="Send"], button[title^="Send"]').first
+ 225:                         button.wait_for(state="visible", timeout=30000)
+ 226:                         clicked = True
+ 227:                         button.click(timeout=10000)
+ 228:                         button.wait_for(state="hidden", timeout=20000)  # the message closes once Outlook took it
+ 229:                         page.wait_for_timeout(3000)
+ 230:                     finally:
+ 231:                         context.close()
+ 232:             except MailUnavailable:
+ 233:                 raise
+ 234:             except Exception as exc:
+ 235:                 if clicked:
+ 236:                     raise MailFailed("Outlook did not confirm this email. Check your Sent folder before you retry.") from exc
+ 237:                 raise MailUnavailable(f"Outlook did not open: {short(exc)}") from exc
+ 238: 
+ 239:     def read_inbox(self) -> List[Dict[str, str]]:
+ 240:         """The newest rows of the inbox, as Outlook describes them."""
+ 241:         from playwright.sync_api import sync_playwright
+ 242:         with self.lock, sync_playwright() as p:
+ 243:             context, page = self._open(p, f"{OUTLOOK}inbox")
+ 244:             try:
+ 245:                 page.wait_for_selector('[role="option"]', timeout=20000)
+ 246:                 rows = page.eval_on_selector_all(
+ 247:                     '[role="option"]', "els => els.slice(0, 40).map(e => e.getAttribute('aria-label') || e.innerText)")
+ 248:             finally:
+ 249:                 context.close()
+ 250:         return [{"from": "", "subject": "", "body": row} for row in rows if row]
+ 251: 
+ 252: 
+ 253: def short(exc: Exception) -> str:
+ 254:     """First line of an error, without the email that Playwright puts into addresses."""
+ 255:     lines = str(exc).strip().splitlines()
+ 256:     return re.sub(r"https?://\S+", "", lines[0] if lines else type(exc).__name__)[:160]
+ 257: 
+ 258: 
+ 259: # --- replies ---------------------------------------------------------------
+ 260: 
+ 261: class BounceReplyHandler:
+ 262:     """Decides what an incoming message means and updates the lead."""
